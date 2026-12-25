@@ -7,6 +7,7 @@ const plain = (text) => (text.normalize('NFKC').match(/[\p{L}\p{N}]/gu) ?? []).j
 
 const CODE = /```[\s\S]*?```|`[^`\n]+`/g;
 const LINK = /https?:\/\/[^\s<>"'`，。！？；、（）「」《》]+/g;
+const FOLDER = /[!-~]*[\\/][!-~]*/g; // Such as ~/project/src or C:\project\src.
 
 const find = (text, pattern) => text.match(pattern) ?? [];
 const links = (text) => find(text, LINK).map((link) => link.replace(/[.,;:!?)\]]+$/, ''));
@@ -50,7 +51,8 @@ export function findDoubts(original, translation, language, { shortened = false 
     ...missing(links(original), links(translation)).map((link) => `link changed or missing: ${link}`),
     ...missing(numbers(withoutMonths(before)), numbers(after)).map((number) => `number changed or missing: ${number}`),
   ];
-  // A short piece of the screen can consist of names only.
-  if (!looksLike(after, language) && !(shortened && plain(after).length < 20)) doubts.push(`not written in ${languageName(language)}`);
+  // Folders are the same in every language, and a short piece of the screen can be only names.
+  const words = after.replace(FOLDER, ' ');
+  if (!looksLike(words, language) && !(shortened && plain(words).length < 20)) doubts.push(`not written in ${languageName(language)}`);
   return doubts;
 }

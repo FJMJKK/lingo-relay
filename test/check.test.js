@@ -42,6 +42,11 @@ test('cleaned-up text from the screen may leave parts out, but not add any', () 
   ]);
 });
 
+test('a long folder name does not count as the wrong language', () => {
+  const folder = '/home/ann/projects/a-website-for-a-small-bakery/packages/server';
+  assert.deepEqual(findDoubts(`Ask me anything about ${folder}`, `可以問我任何關於 ${folder} 的問題`, 'zh-Hant'), []);
+});
+
 test('text in the wrong language is reported', () => {
   assert.deepEqual(findDoubts('Where is the station?', '¿Dónde está la estación?', 'zh-Hans'), [
     'not written in Simplified Chinese',
