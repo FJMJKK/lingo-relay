@@ -53,8 +53,8 @@ function match(before, after) {
   return found;
 }
 
-export function createScreen(size) {
-  const terminal = new headless.Terminal({ ...size, scrollback: 1000, allowProposedApi: true });
+export function createScreen(size, scrollback = 1000) {
+  const terminal = new headless.Terminal({ ...size, scrollback, allowProposedApi: true });
   const known = { normal: [], alternate: [] };
   let typed = []; // The letters lingo-relay typed itself, until they have shown up on the screen.
   let shown = ''; // The letters of everything reported or typed so far.
@@ -127,6 +127,7 @@ export function createScreen(size) {
   }
 
   return {
+    terminal,
     write: (data, done) => terminal.write(data, done),
     resize: ({ cols, rows }, now = Date.now()) => { terminal.resize(cols, rows); movedAt = now; },
     // Keys that go to the program. The mouse wheel, Page Up and Page Down move old text into view.

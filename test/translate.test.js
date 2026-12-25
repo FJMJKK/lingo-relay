@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { translate } from '../src/translate.js';
+import { translate, translateParts } from '../src/translate.js';
 import { startFakeService } from './helpers.js';
 
 const languages = { from: 'zh-Hans', to: 'en', prompt: 'typed.md' };
@@ -49,6 +49,42 @@ test('marks a doubtful translation instead of hiding it', async (t) => {
   const { service } = await startFakeService(t, () => 'It costs 500 yuan');
   const result = await translate('价格是 50 元', { ...languages, service });
   assert.deepEqual(result.doubts, ['number changed or missing: 50']);
+});
+
+const screen = { from: 'en', to: 'zh-Hant' };
+
+test('translates the parts of a screen together, and leaves out what needs no translation', async (t) => {
+  const { requests, service } = await startFakeService(t, () => `<part id="1">
+刪除 12 個檔案嗎？
+</part>
+<part id="2" none="STATUS"></part>
+<part id="3">1. 是</part>
+<part id="4">Yes</part>
+<part id="5">刪除 99 個</part>`);
+  const parts = ['Delete 12 files?', '✻ Working…', '1. Yes', '2. Yes, always', 'Delete 11 files', 'Not answered'];
+  assert.deepEqual(await translateParts(parts, { ...screen, service }), [
+    { translation: '刪除 12 個檔案嗎？', doubts: [] },
+    { translation: '', doubts: [] },
+    { translation: '1. 是', doubts: [] },
+    { translation: '', doubts: [] }, // Only copied.
+    { translation: '刪除 99 個', doubts: ['number not in the original: 99'] },
+    { translation: '', doubts: [] },
+  ]);
+  assert.equal(requests.length, 1);
+  assert.match(requests[0].messages[0].content, /<part id="2">\n✻ Working…\n<\/part>/);
+});
+
+test('a part keeps its translation if the translator confuses its id with the number of a list', async (t) => {
+  const { service } = await startFakeService(t, () => '<part id="5">5. 選擇清楚的名稱。</part>');
+  assert.equal((await translateParts(['5. Choose clear names.'], { ...screen, service }))[0].translation, '5. 選擇清楚的名稱。');
+});
+
+test('a model that can only translate gets one part at a time', async (t) => {
+  const { requests, service } = await startFakeService(t, (prompt) => (prompt.endsWith('Yes') ? '是' : '否'));
+  const local = { ...service, prompt: 'translategemma.md', translateOnly: true };
+  const results = await translateParts(['Yes', 'No'], { ...screen, service: local });
+  assert.deepEqual(results.map(({ translation }) => translation), ['是', '否']);
+  assert.equal(requests.length, 2);
 });
 
 test('tries again when the connection drops or the service is busy', async (t) => {

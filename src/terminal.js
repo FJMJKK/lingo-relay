@@ -24,6 +24,11 @@ export function startInTerminal(command, args, options) {
   return pty.spawn(command, args, { name: process.env.TERM || 'xterm-256color', cwd: process.cwd(), env: process.env, ...options });
 }
 
+export function startShell(size) {
+  const [shell, args] = WINDOWS ? ['powershell.exe', ['-NoLogo']] : [process.env.SHELL || '/bin/sh', ['-l']];
+  return startInTerminal(shell, args, size);
+}
+
 const count = (text, part) => (part ? text.split(part).length - 1 : 0);
 
 // Types a message the way a person would: look whether it appears, then press Enter. If a menu is
@@ -65,8 +70,7 @@ export function runTerminal(conversation) {
   if (!stdin.isTTY || !stdout.isTTY) throw new Error('Run this in a terminal window.');
   const size = () => ({ cols: stdout.columns, rows: stdout.rows });
   const screen = createScreen(size());
-  const [shell, args] = WINDOWS ? ['powershell.exe', ['-NoLogo']] : [process.env.SHELL || '/bin/sh', ['-l']];
-  const program = startInTerminal(shell, args, size());
+  const program = startShell(size());
   let send;
   let queue = Promise.resolve();
   const type = (data) => { screen.input(data); program.write(data); };

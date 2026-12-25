@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { create, latest } from '../src/conversation.js';
 import { languageName } from '../src/languages.js';
 import { review } from '../src/review.js';
+import { openOneWindow } from '../src/one-window.js';
 import { keyFor } from '../src/service.js';
 import { conversations, file, loadSettings, pick, saveLanguages } from '../src/settings.js';
 import { runTerminal } from '../src/terminal.js';
@@ -11,6 +12,7 @@ import { openWindow } from '../src/window.js';
 const HELP = `Use any program in a terminal in your own language.
 
   lingo-relay                 Open a terminal, and a window that translates both ways
+  lingo-relay one             Use a single window, with each translation under its original
   lingo-relay here            Use the window you are in as the terminal
   lingo-relay review [file]   Look for mistakes in a saved conversation (default: the latest)
 
@@ -35,7 +37,7 @@ async function main() {
     },
   });
   if (help) return console.log(HELP);
-  if (command && !['here', 'review'].includes(command)) {
+  if (command && !['one', 'here', 'review'].includes(command)) {
     throw new Error(`There is no command "${command}". Run lingo-relay on its own, then start ${command} in the terminal window that opens.`);
   }
 
@@ -54,6 +56,7 @@ async function main() {
 
   const { service: _, both: __, ...languages } = options;
   saveLanguages(languages);
+  if (command === 'one') return openOneWindow({ me, terminal, service });
   return openWindow({ me, terminal, both, service });
 }
 

@@ -16,6 +16,8 @@ You get two windows. The program runs in a normal terminal window, in its own la
 └─────────────────────────────────────────┘ └──────────────────────────────────────┘
 ```
 
+Would you rather have everything in a single window? See [One window](#one-window).
+
 ## Install
 
 You need macOS or Windows, [Node.js](https://nodejs.org) 24 or newer, [Git](https://git-scm.com), and a [DeepSeek API key](https://platform.deepseek.com). You can also use [another service or a local model](#settings).
@@ -66,6 +68,25 @@ Keep this folder, because the `lingo-relay` command runs from it. To set up anot
 
 You can also type in the terminal window itself at any time.
 
+## One window
+
+Run `lingo-relay one`, then start your program in the same window. Each translation appears right under its original:
+
+```text
+⏺ Do you want to create notes.txt?
+  要建立 notes.txt 嗎？
+❯ 1. Yes
+  1. 是
+  2. No
+  2. 否
+```
+
+- **Type in your language and press Enter.** The program gets the translation, and your own words stay under it. Press Esc to stop. If the translation fails, nothing is sent.
+- **Everything else works as usual:** menus, single keys, and commands such as `/model`. What you type for the shell itself isn't translated on macOS.
+- **Lines that no longer fit** are above the window. Use the mouse wheel to see them.
+- **To select text with the mouse,** hold Fn in the macOS Terminal, Option in iTerm2, or Shift in Windows Terminal.
+- **To stop,** type `exit` in the shell.
+
 ## Languages
 
 ```text
@@ -80,7 +101,9 @@ lingo-relay --me zh-Hant --terminal en
 | English | Spanish | `lingo-relay --me en --terminal es` |
 | Spanish | Simplified Chinese | `lingo-relay --me es --terminal zh-Hans` |
 
-**To learn a language,** run `lingo-relay --both`. It shows the original text above each translation.
+Both options also work with `lingo-relay one`.
+
+**To learn a language,** run `lingo-relay one`, or `lingo-relay --both` for two windows. Both show the original text above each translation.
 
 ## Check the translations
 
@@ -114,7 +137,7 @@ Any service that accepts OpenAI-style chat requests works. `keyEnv` is the name 
 ## Good to know
 
 - **Privacy:** while lingo-relay is connected, new text in that terminal goes to the translation service. Keep secrets off that screen, or use a local model. Conversations are saved as plain text in `~/.lingo-relay/conversations`.
-- **Passwords:** type them in the terminal window, never in the lingo-relay window.
+- **Passwords:** type them in the terminal window, never in the lingo-relay window. In a single window, text that the program doesn't show, such as a password, is never sent to the translation service.
 - **Your own terminal app:** lingo-relay can't connect to a terminal that is already open. Run `lingo-relay here` in the app you like, then `lingo-relay` in another window.
 - **Long code and logs** are only mentioned, because you can see them in the terminal.
 - **Long answers:** make the terminal window tall. A program that uses the whole window, such as Claude Code, may skip lines that don't fit.
@@ -128,6 +151,8 @@ Any service that accepts OpenAI-style chat requests works. `keyEnv` is the name 
 |---|---|
 | `bin/lingo-relay.js` | Reads the command |
 | `src/window.js` | The lingo-relay window |
+| `src/one-window.js` | The single window of `lingo-relay one` |
+| `src/view.js`, `src/memory.js`, `src/typing.js` | What it shows, which translations it knows, and what you type in it |
 | `src/terminal.js` | The terminal window: runs your shell and types into it |
 | `src/screen.js` | Works out what is new on the terminal's screen |
 | `src/link.js` | Connects the two windows |
