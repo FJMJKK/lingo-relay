@@ -17,7 +17,8 @@ async function send(url, request, seconds, attempt = 1) {
   const last = attempt === 3;
   try {
     const response = await fetch(url, { ...request, signal: AbortSignal.timeout(seconds * 1000) });
-    if (last || !WORTH_RETRYING.includes(response.status)) return response;
+    const text = await response.text();
+    if (last || !WORTH_RETRYING.includes(response.status)) return { response, text };
   } catch (error) {
     if (error.name === 'TimeoutError') throw new Error(`No answer within ${seconds} seconds from ${url}`, { cause: error });
     if (last) throw new Error(`Can't reach ${url}`, { cause: error });
@@ -30,7 +31,7 @@ async function send(url, request, seconds, attempt = 1) {
 // answer can be long.
 export async function ask(service, prompt, seconds = 300) {
   const key = keyFor(service);
-  const response = await send(`${service.url.replace(/\/+$/, '')}/chat/completions`, {
+  const { response, text } = await send(`${service.url.replace(/\/+$/, '')}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(key && { Authorization: `Bearer ${key}` }) },
     body: JSON.stringify({
@@ -40,7 +41,10 @@ export async function ask(service, prompt, seconds = 300) {
     }),
   }, seconds);
 
-  const body = await response.json().catch(() => ({}));
+  let body = {};
+  try {
+    body = JSON.parse(text);
+  } catch {} // An error page, for example.
   if (!response.ok) {
     throw new Error(`The translation service answered ${response.status}: ${body.error?.message ?? response.statusText}`);
   }
@@ -49,7 +53,7 @@ export async function ask(service, prompt, seconds = 300) {
     throw new Error('The translation was cut off. Send the message in smaller parts.');
   }
   // Some local models print their reasoning before the answer.
-  const text = choice?.message?.content?.replace(/^\s*<think>[\s\S]*?<\/think>/, '').trim();
-  if (!text) throw new Error('The translation service sent an empty answer.');
-  return text;
+  const answer = choice?.message?.content?.replace(/^\s*<think>[\s\S]*?<\/think>/, '').trim();
+  if (!answer) throw new Error('The translation service sent an empty answer.');
+  return answer;
 }

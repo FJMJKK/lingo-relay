@@ -4,7 +4,6 @@ import { fillPrompt } from './prompts.js';
 import { ask } from './service.js';
 
 const GROUP = 20; // Small groups are easier to check carefully.
-const TIME_LIMIT = 600;
 
 // Prints a saved conversation side by side, then asks the translation service to look for mistakes.
 export async function review(file, service) {
@@ -30,7 +29,6 @@ export async function review(file, service) {
       language: languageName(languages.me),
       messages: numbered.join('\n\n'),
     });
-    // Speed doesn't matter here, so the service may reason as long as it normally would.
-    console.log(await ask({ ...service, extra: undefined }, prompt, TIME_LIMIT));
+    console.log(await ask(service, prompt));
   }
 }
