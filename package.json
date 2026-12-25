@@ -1,8 +1,8 @@
 {
   "name": "lingo-relay",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Two-way translated conversations in two terminal windows",
+  "description": "Use any program in a terminal in your own language",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -18,5 +18,9 @@
   },
   "scripts": {
     "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@xterm/headless": "^6.0.0",
+    "node-pty": "^1.1.0"
   }
 }

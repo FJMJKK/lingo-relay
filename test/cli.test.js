@@ -1,4 +1,5 @@
-// Runs the real program in separate processes, with stand-ins for the translation service and the agent.
+// Runs the real program in both windows, with stand-ins for the translation service and for the
+// program in the terminal.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -7,168 +8,100 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { startFakeService, waitFor } from './helpers.js';
+import { startInTerminal } from '../src/terminal.js';
 
 const PROGRAM = path.join(import.meta.dirname, '..', 'bin', 'lingo-relay.js');
-const AGENT = path.join(import.meta.dirname, 'fake-agent.js');
+const QUESTIONS = path.join(import.meta.dirname, 'fake-program.js');
 
-// The only messages the stand-in translation service knows.
-const PHRASES = {
-  你好: 'Hello there',
-  'How are you?': '你好吗？',
-  '第一行\n第二行': 'First line\nSecond line',
-  '你还在吗？': 'Are you still there?',
-  'I am ready': '我准备好了',
-  'Still here': '我还在',
+// All the stand-in translation service knows.
+const TYPED = { 小明: 'Ming', 先不要: 'Not yet' };
+const SCREEN = {
+  'What is your name?': '你叫什麼名字？',
+  'Welcome, Ming.': '歡迎，Ming。',
+  'Delete all files?': '要刪除所有檔案嗎？\n1. 是\n2. 否',
+  'Nothing was deleted.': '沒有刪除任何檔案。',
+  'Everything was deleted!': '全部都刪除了！',
 };
 
 function answerPrompt(prompt) {
-  const message = prompt.match(/<message>\n([\s\S]*)\n<\/message>/)?.[1];
-  if (message === undefined) return 'No mistakes found.';
-  return PHRASES[message] ?? { status: 400, error: `Unknown phrase: ${message}` };
-}
-
-function openWindow(home, args) {
-  const child = spawn(process.execPath, [PROGRAM, ...args], {
-    env: { ...process.env, LINGO_RELAY_HOME: home, DEEPSEEK_API_KEY: '' },
-  });
-  const window = {
-    output: '',
-    ended: new Promise((resolve) => child.on('close', resolve)),
-    type: (text) => child.stdin.write(`${text}\n`),
-    finish: () => {
-      child.stdin.end();
-      return window.ended;
-    },
-    stop: () => {
-      child.kill();
-      return window.ended;
-    },
-  };
-  for (const stream of [child.stdout, child.stderr]) {
-    stream.setEncoding('utf8').on('data', (text) => { window.output += text; });
-  }
-  return window;
+  const typed = prompt.match(/<message>\n([\s\S]*)\n<\/message>/)?.[1];
+  if (typed !== undefined) return TYPED[typed] ?? typed;
+  const screen = prompt.match(/<screen>\n([\s\S]*)\n<\/screen>/)?.[1];
+  if (screen === undefined) return 'No mistakes found.';
+  return Object.keys(SCREEN).filter((text) => screen.includes(text)).map((text) => SCREEN[text]).join('\n') || 'NOTHING';
 }
 
 async function prepare(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lingo-relay-'));
-  const log = path.join(home, 'agent.log');
-  const command = (turn) => `node "${AGENT}" "${log}" ${turn} {session}`;
   const { service } = await startFakeService(t, answerPrompt);
-  fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({
-    service: 'stand-in',
-    services: { 'stand-in': service },
-    agents: {
-      robot: { first: command('first'), next: command('next') },
-      helper: { first: command('first'), next: command('next') },
-      stranger: { first: command('unknown') },
-      broken: { first: 'node -e "process.exit(3)"' },
-    },
-  }));
+  const settings = path.join(home, 'settings.json');
+  fs.writeFileSync(settings, JSON.stringify({ service: 'stand-in', services: { 'stand-in': service } }));
+  const env = { ...process.env, LINGO_RELAY_HOME: home, DEEPSEEK_API_KEY: '' };
+  if (process.platform !== 'win32') env.SHELL = '/bin/sh';
 
-  const windows = [];
+  const stops = [];
   t.after(async () => {
-    await Promise.all(windows.map((window) => window.stop()));
-    fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+    await Promise.all(stops.map((stop) => stop()));
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
-  const open = (...args) => {
-    windows.push(openWindow(home, args));
-    return windows.at(-1);
+  const run = (...args) => {
+    const child = spawn(process.execPath, [PROGRAM, ...args], { env });
+    const window = { output: '', type: (text) => child.stdin.write(`${text}\n`) };
+    window.ended = new Promise((resolve) => child.on('close', resolve));
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.setEncoding('utf8').on('data', (text) => { window.output += text; });
+    }
+    stops.push(() => { child.kill(); return window.ended; });
+    return window;
   };
-  return { log, open };
+  const openTerminal = () => {
+    const terminal = startInTerminal(process.execPath, [PROGRAM, 'here'], { cols: 100, rows: 30, env });
+    const window = { output: '' };
+    window.ended = new Promise((resolve) => terminal.onExit(resolve));
+    terminal.onData((text) => { window.output += text; });
+    stops.push(() => { terminal.kill(); return window.ended; });
+    return window;
+  };
+  return { home, settings, run, openTerminal };
 }
 
-test('a message typed in either window appears translated in the other', async (t) => {
-  const { open } = await prepare(t);
-  const mine = open();
-  await waitFor(() => mine.output.includes('lingo-relay other'));
-  const theirs = open('other');
+test('a person talks to a program in the terminal, each in their own language', async (t) => {
+  const { home, settings, run, openTerminal } = await prepare(t);
+  const terminal = openTerminal();
+  await waitFor(() => fs.existsSync(path.join(home, 'terminals')) && fs.readdirSync(path.join(home, 'terminals')).length);
+  const window = run('--me', 'zh-Hant', '--terminal', 'en');
+  await waitFor(() => window.output.includes('Connected.'));
 
-  mine.type('你好');
-  await waitFor(() => theirs.output.includes('< Hello there'));
-  theirs.type('How are you?');
-  await waitFor(() => mine.output.includes('< 你好吗？'));
+  window.type(`node "${QUESTIONS}"`);
+  await waitFor(() => window.output.includes('< 你叫什麼名字？'), 30);
+  window.type('小明');
+  await waitFor(() => window.output.includes('歡迎，Ming。') && window.output.includes('2. 否'));
 
-  // Lines that are pasted together stay one message.
-  mine.type('第一行\n第二行');
-  await waitFor(() => theirs.output.includes('< First line\n  Second line'));
-});
+  // The menu takes no text. Pressing Enter after it would have deleted everything.
+  window.type('先不要');
+  await waitFor(() => window.output.includes('Not sent'));
+  window.type('2');
+  await waitFor(() => window.output.includes('沒有刪除任何檔案。'));
+  assert.doesNotMatch(terminal.output, /Everything was deleted/);
 
-test('any command-line agent can be the other side, and its session continues', async (t) => {
-  const { log, open } = await prepare(t);
-  const first = open('robot');
-  first.type('你好');
-  assert.equal(await first.finish(), 0);
-  assert.match(first.output, / {2}Hello there\n[\s\S]*< 我准备好了/);
+  const saved = JSON.parse(fs.readFileSync(settings, 'utf8'));
+  assert.deepEqual([saved.me, saved.terminal, saved.service], ['zh-Hant', 'en', 'stand-in']);
 
-  const second = open('robot', '--continue');
-  second.type('你还在吗？');
-  assert.equal(await second.finish(), 0);
-  assert.match(second.output, /> 你好\n[\s\S]*< 我还在/);
-
-  const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
-  assert.deepEqual(calls.map(({ turn, message }) => [turn, message]), [
-    ['first', 'Hello there'],
-    ['next', 'Are you still there?'],
-  ]);
-  assert.match(calls[0].session, /^[0-9a-f-]{36}$/);
-  assert.equal(calls[1].session, calls[0].session);
-});
-
-test('continuing with a different agent starts a new session for it', async (t) => {
-  const { log, open } = await prepare(t);
-  for (const args of [['robot'], ['helper', '--continue'], ['robot', '--continue']]) {
-    const window = open(...args);
-    window.type('你好');
-    assert.equal(await window.finish(), 0);
-  }
-
-  const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
-  assert.deepEqual(calls.map((call) => call.turn), ['first', 'first', 'next']);
-  assert.notEqual(calls[1].session, calls[0].session);
-  assert.equal(calls[2].session, calls[0].session);
-});
-
-test('problems are shown, and an answer is never lost', async (t) => {
-  const { open } = await prepare(t);
-  const stranger = open('stranger');
-  stranger.type('你好');
-  assert.equal(await stranger.finish(), 0);
-  assert.match(stranger.output, /< Something new\n {2}! Check this one: not translated/);
-
-  const broken = open('broken');
-  broken.type('你好');
-  assert.equal(await broken.finish(), 0);
-  assert.match(broken.output, /no answer \(exit code 3\)/);
-
-  const person = open();
-  person.type('没有这句话');
-  assert.equal(await person.finish(), 0);
-  assert.match(person.output, /Not sent\. The translation service answered 400/);
-});
-
-test('review shows each original with its translation, then looks for mistakes', async (t) => {
-  const { open } = await prepare(t);
-  const mine = open();
-  mine.type('你好');
-  await mine.finish();
-
-  const review = open('review');
+  const review = run('review');
   assert.equal(await review.ended, 0);
-  assert.match(review.output, /1\. 你好\n {3}Hello there\n[\s\S]*No mistakes found\./);
+  assert.match(review.output, /小明\n {3}Ming\n[\s\S]*No mistakes found\./);
 });
 
 test('wrong names and missing keys are explained before anything starts', async (t) => {
-  const { open } = await prepare(t);
-  const agent = open('nobody');
-  assert.equal(await agent.ended, 1);
-  assert.match(agent.output, /Unknown agent "nobody"\. Choose one of these: claude/);
-
-  const service = open('--service', 'deepseek');
-  assert.equal(await service.ended, 1);
-  assert.match(service.output, /Set the environment variable DEEPSEEK_API_KEY/);
-
-  const language = open('--me', 'klingonese');
-  assert.equal(await language.ended, 1);
-  assert.match(language.output, /Unknown language code "klingonese"/);
+  const { run } = await prepare(t);
+  for (const [args, message] of [
+    [['claude'], /There is no command "claude"\. Run lingo-relay on its own/],
+    [['--service', 'nobody'], /Unknown service "nobody"\. Choose one of these: deepseek/],
+    [['--service', 'deepseek'], /Set the environment variable DEEPSEEK_API_KEY/],
+    [['--me', 'klingonese'], /Unknown language code "klingonese"/],
+  ]) {
+    const window = run(...args);
+    assert.equal(await window.ended, 1);
+    assert.match(window.output, message);
+  }
 });

@@ -3,6 +3,8 @@
 
 import { languageName, looksLike } from './languages.js';
 
+const plain = (text) => (text.normalize('NFKC').match(/[\p{L}\p{N}]/gu) ?? []).join('');
+
 const CODE = /```[\s\S]*?```|`[^`\n]+`/g;
 const LINK = /https?:\/\/[^\s<>"'`，。！？；、（）「」《》]+/g;
 
@@ -27,18 +29,28 @@ function missing(wanted, found) {
   });
 }
 
-export function findDoubts(original, translation, language) {
+// A translation that leaves parts out on purpose may still not contain anything new.
+function invented(original, translation) {
+  const known = plain(original);
+  const unknown = (items) => items.filter((item) => !known.includes(plain(item)));
+  return [
+    ...unknown(find(translation, CODE)).map((code) => `code not in the original: ${code}`),
+    ...unknown(links(translation)).map((link) => `link not in the original: ${link}`),
+    // "Three" may become 3, so single digits prove nothing.
+    ...unknown(numbers(withoutMonths(prose(translation))).filter((number) => number.length > 1))
+      .map((number) => `number not in the original: ${number}`),
+  ];
+}
+
+export function findDoubts(original, translation, language, { shortened = false } = {}) {
   const before = prose(original);
   const after = prose(translation);
-  const doubts = [
+  const doubts = shortened ? invented(original, translation) : [
     ...missing(find(original, CODE), find(translation, CODE)).map((code) => `code changed or missing: ${code}`),
     ...missing(links(original), links(translation)).map((link) => `link changed or missing: ${link}`),
     ...missing(numbers(withoutMonths(before)), numbers(after)).map((number) => `number changed or missing: ${number}`),
   ];
-  if (translation === original && find(before, /\p{L}/gu).length >= 5) {
-    doubts.push('not translated');
-  } else if (!looksLike(after, language)) {
-    doubts.push(`not written in ${languageName(language)}`);
-  }
+  // A short piece of the screen can consist of names only.
+  if (!looksLike(after, language) && !(shortened && plain(after).length < 20)) doubts.push(`not written in ${languageName(language)}`);
   return doubts;
 }

@@ -1,48 +1,26 @@
 # lingo-relay
 
-Write and read in your own language, whatever language the other side uses. The other side can be a terminal agent, such as Codex or Claude Code, or a person.
+Use any program in a terminal in your own language: Claude Code, Codex, Gemini, or anything else.
+
+You get two windows. The program runs in a normal terminal window, in its own language. In the lingo-relay window, you type in your language and read what the program says in your language, a few seconds after it appears.
 
 ```text
-$ lingo-relay codex
-> 这个项目是做什么的？
-  What does this project do?
-  Waiting for an answer...
-< 这是一个仓库预约网站，使用 Node.js 和 PostgreSQL。
+ lingo-relay window                          terminal window
+┌─────────────────────────────────────────┐ ┌──────────────────────────────────────┐
+│ > 請建立一個叫 notes.txt 的檔案         │ │ ❯ Create a file called notes.txt     │
+│   Create a file called notes.txt        │ │                                      │
+│ < 要建立 notes.txt 嗎？                 │ │ Do you want to create notes.txt?     │
+│   ❯ 1. 是                               │ │ ❯ 1. Yes                             │
+│     2. 否                               │ │   2. No                              │
+│ > 1                                     │ │                                      │
+└─────────────────────────────────────────┘ └──────────────────────────────────────┘
 ```
-
-Every message is saved with its original and its translation, so you can check the translations later.
-
-## What you need
-
-- macOS or Windows, with [Node.js](https://nodejs.org) 24 or newer. The tool uses no other packages.
-- Something that translates: a [DeepSeek](https://platform.deepseek.com) key, a local model, or any service that accepts OpenAI-style chat requests.
-- The agent you want to talk to, signed in and available as a command. If `codex --version` or `claude --version` doesn't work in your terminal, install that command, or put its full path in the [settings](#settings). A desktop app alone may not be enough.
 
 ## Install
 
-macOS (Terminal):
+You need macOS or Windows, [Node.js](https://nodejs.org) 24 or newer, [Git](https://git-scm.com), and a [DeepSeek API key](https://platform.deepseek.com). You can also use [another service or a local model](#settings).
 
-```zsh
-git clone https://github.com/FJMJKK/lingo-relay.git
-cd lingo-relay
-npm install -g .
-```
-
-Windows (PowerShell):
-
-```powershell
-git clone https://github.com/FJMJKK/lingo-relay.git
-cd lingo-relay
-npm install -g .
-```
-
-Keep the folder afterwards, because the installed command points to it. If PowerShell says that running scripts is disabled, use `npm.cmd` and `lingo-relay.cmd` instead of `npm` and `lingo-relay`.
-
-## Choose what translates
-
-### DeepSeek (the default)
-
-Save your key as an environment variable, then open a new window.
+**1. Save your key**, then open a new terminal window.
 
 macOS:
 
@@ -50,47 +28,74 @@ macOS:
 echo 'export DEEPSEEK_API_KEY="your key"' >> ~/.zshrc
 ```
 
-Windows:
+Windows PowerShell:
 
 ```powershell
 [Environment]::SetEnvironmentVariable('DEEPSEEK_API_KEY', 'your key', 'User')
 ```
 
-### A local model
-
-Install [Ollama](https://ollama.com/download), then download the model (8.1 GB). The commands are the same on macOS and Windows:
+**2. Install the tool.** The commands are the same on both systems:
 
 ```text
-ollama pull translategemma:12b
-lingo-relay codex --service local
+git clone https://github.com/FJMJKK/lingo-relay.git
+cd lingo-relay
+npm install
+npm install -g .
 ```
 
-This model can only translate, so `lingo-relay review` needs another service to look for mistakes.
+Keep this folder, because the `lingo-relay` command runs from it. To set up another computer, repeat both steps there.
 
-## Use it
+- **Update:** run `git pull`, then `npm install` in the folder.
+- **Remove:** run `npm uninstall -g lingo-relay`, then delete the folder.
+- **If npm answers `EACCES` on macOS:** use `sudo npm install -g .`.
+- **If PowerShell says that running scripts is disabled:** use `npm.cmd` and `lingo-relay.cmd`.
 
-| Command | What it does |
+## Use
+
+1. In a terminal, go to the folder you want to work in and run `lingo-relay`. A second terminal window opens and connects.
+2. In that second window, start your program, for example `claude`, `codex` or `gemini`.
+3. Type in the lingo-relay window and press Enter.
+
+| In the lingo-relay window | What happens |
 |---|---|
-| `lingo-relay codex` | Talk to Codex in the current folder |
-| `lingo-relay claude` | Talk to Claude Code in the current folder |
-| `lingo-relay` | Talk to a person, who uses the second window |
-| `lingo-relay other` | Open the second window, in the other side's language |
-| `lingo-relay review` | Show the latest conversation side by side and look for mistakes |
+| Type a message | It is translated and typed into the terminal |
+| Type one letter or digit, such as `1` or `y` | It is pressed as a key, to answer a question or a menu |
+| Press an arrow key, Enter, Esc or Tab on an empty line | The key goes to the terminal |
+| Type a command, such as `/model` | It goes to the terminal unchanged |
+| Press Ctrl+C | lingo-relay closes, and the terminal keeps running. Run `lingo-relay` to connect again |
 
-Add `--continue` to go on with the latest conversation. If you switch to a different agent, it starts without knowing the earlier messages. Add `--me` and `--other` to change the languages, for example `--me zh-Hant --other es`.
+You can also type in the terminal window itself at any time.
 
-To talk to someone who isn't at your computer, paste their messages into the second window, and copy the translations into whatever app you use.
+## Languages
 
-Press Ctrl+C to leave. That also stops an agent that is still working.
+```text
+lingo-relay --me zh-Hant --terminal en
+```
+
+`--me` is the language you read, and `--terminal` is the language the program gets. Both are remembered, so you only choose once. Until then, it uses Traditional Chinese and English. You can write in any language.
+
+| You | The program | Command |
+|---|---|---|
+| Traditional Chinese | English | `lingo-relay --me zh-Hant --terminal en` |
+| English | Spanish | `lingo-relay --me en --terminal es` |
+| Spanish | Simplified Chinese | `lingo-relay --me es --terminal zh-Hans` |
+
+**To learn a language,** run `lingo-relay --both`. It shows the original text above each translation.
+
+## Check the translations
+
+- A line starting with `!` marks a translation to check, for example because a number changed.
+- Every conversation is saved. `lingo-relay review` shows the latest one side by side, and asks the translation service to look for mistakes.
 
 ## Settings
 
-You only need this to change something. Create `~/.lingo-relay/settings.json` (on Windows, `%USERPROFILE%\.lingo-relay\settings.json`) and put in just the parts you want to change:
+The settings file is `~/.lingo-relay/settings.json` (on Windows, `%USERPROFILE%\.lingo-relay\settings.json`). Put in just the parts you want to change:
 
 ```json
 {
   "me": "zh-Hant",
-  "other": "en",
+  "terminal": "en",
+  "both": false,
   "service": "openai",
   "services": {
     "openai": {
@@ -98,68 +103,38 @@ You only need this to change something. Create `~/.lingo-relay/settings.json` (o
       "model": "the model you want",
       "keyEnv": "OPENAI_API_KEY"
     }
-  },
-  "agents": {
-    "claude-edits": {
-      "first": "claude -p --permission-mode acceptEdits --session-id {session}",
-      "next": "claude -p --permission-mode acceptEdits --resume {session}"
-    }
   }
 }
 ```
 
-- **Languages** are codes such as `en`, `es`, `ja`, `zh-Hans` (Simplified Chinese) and `zh-Hant` (Traditional Chinese).
-- **Services** need an address and a model. `keyEnv` is the name of the environment variable that holds the key, never the key itself. `extra` can hold any other fields to send with each request.
-- **Agents** can be any command that reads a message from stdin and prints its answer. `first` starts a session and `next` continues it. `{session}` becomes a new ID for each conversation.
+Any service that accepts OpenAI-style chat requests works. `keyEnv` is the name of the environment variable that holds the key, never the key itself.
 
-## What an agent may do
+**To translate on your own computer,** install [Ollama](https://ollama.com/download), run `ollama pull translategemma:12b` (8.1 GB), and start `lingo-relay --service local`. This model can't leave out status lines or do reviews.
 
-The agent runs in the background, so it can't ask you to approve anything. It keeps its own limits instead:
+## Good to know
 
-- **Codex** can only read files by default. It also refuses to run outside a Git repository, unless you add `--skip-git-repo-check` to its commands.
-- **Claude Code** refuses anything that needs approval and isn't already allowed in your Claude Code settings.
-
-Only start an agent in folders you trust. In the background, Claude Code runs a project's own hooks and MCP servers without asking you first.
-
-To allow more, add an agent with other options, like `claude-edits` above. Keep in mind that a mistranslated instruction could then change the wrong file.
-
-## How translations are checked
-
-- The translator sees up to six earlier messages, so names and terms stay the same. TranslateGemma, the local model above, is the exception: it only sees the message itself.
-- After each translation, the tool checks that numbers, links and code are unchanged and that the text is in the right writing system. A line starting with `!` marks anything doubtful.
-- Those checks can't notice a wrong meaning. `lingo-relay review` asks the translation service to look for that in a saved conversation.
-
-The translation rules are in [prompts/translate.md](prompts/translate.md), and you can edit them.
-
-## Privacy
-
-- Conversations are plain text files in `~/.lingo-relay/conversations`. To delete a conversation, delete its file.
-- The translation service receives every message, together with up to six earlier ones. A local model keeps them on your computer.
-- The agent receives the translated messages and keeps its own history.
-
-## Limits
-
-- You see the conversation, not the agent's own screen. An answer appears once the agent has finished.
-- Codex continues the latest session in the folder. Use `--continue` in the same folder as before, and don't use another Codex there at the same time.
-- A future version of Claude Code will by default stop using your claude.ai login for background runs, as [its documentation](https://code.claude.com/docs/en/headless) says. You may then need an API key, or other options in the agent's commands.
-- The automated tests run on macOS and Windows, but real use on Windows is not yet verified on real hardware.
-- Tried on macOS with the real Claude Code (2.1.358) and the real Codex (0.180.0). For Codex, a stand-in played the model behind it.
+- **Privacy:** while lingo-relay is connected, new text in that terminal goes to the translation service. Keep secrets off that screen, or use a local model. Conversations are saved as plain text in `~/.lingo-relay/conversations`.
+- **Passwords:** type them in the terminal window, never in the lingo-relay window.
+- **Your own terminal app:** lingo-relay can't connect to a terminal that is already open. Run `lingo-relay here` in the app you like, then `lingo-relay` in another window.
+- **Long code and logs** are only mentioned, because you can see them in the terminal.
+- **Windows:** the automated tests run there, but it is not yet verified on real hardware.
 
 ## Development
 
-`npm test` runs every test on both systems. The tests use stand-ins, so they need no key and no agent.
+`npm test` runs all tests. They use stand-ins, so they need no key. The translation rules are plain text in `prompts/`.
 
 | File | What it does |
 |---|---|
-| `bin/lingo-relay.js` | Reads the command, then opens a window or starts a review |
-| `src/window.js` | One window: typing, sending and showing messages |
-| `src/translate.js` | Builds a translation request from the rules in `prompts/` |
-| `src/service.js` | The only code that talks to a translation service |
-| `src/agent.js` | Runs an agent's command |
-| `src/check.js` | Compares numbers, links, code and writing system |
-| `src/conversation.js` | Saves a conversation and follows new messages |
-| `src/review.js` | Looks for mistakes in a saved conversation |
-| `src/settings.js` | The built-in settings, and your changes to them |
+| `bin/lingo-relay.js` | Reads the command |
+| `src/window.js` | The lingo-relay window |
+| `src/terminal.js` | The terminal window: runs your shell and types into it |
+| `src/screen.js` | Works out what is new on the terminal's screen |
+| `src/link.js` | Connects the two windows |
+| `src/translate.js`, `src/service.js` | Ask the translation service |
+| `src/check.js`, `src/review.js` | Look for mistakes |
+| `src/conversation.js`, `src/settings.js` | Save conversations and settings |
+
+[node-pty](https://github.com/microsoft/node-pty) runs the terminal, and [@xterm/headless](https://github.com/xtermjs/xterm.js) reads its screen.
 
 ## License
 

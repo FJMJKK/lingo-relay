@@ -32,8 +32,14 @@ test('changed code and links are reported', () => {
   ]);
 });
 
-test('text that was not translated is reported', () => {
-  assert.deepEqual(findDoubts('Where is the station?', 'Where is the station?', 'es'), ['not translated']);
+test('cleaned-up text from the screen may leave parts out, but not add any', () => {
+  const screen = '✻ Working… (12s)\n│ Upload 1250 files with npm start? │\n│ ❯ 1. Yes │';
+  const check = (translation) => findDoubts(screen, translation, 'zh-Hant', { shortened: true });
+  assert.deepEqual(check('要用 `npm start` 上傳 1250 個檔案嗎？\n❯ 1. 是'), []);
+  assert.deepEqual(check('要用 `npm run` 上傳 1520 個檔案嗎？\n❯ 1. 是'), [
+    'code not in the original: `npm run`',
+    'number not in the original: 1520',
+  ]);
 });
 
 test('text in the wrong language is reported', () => {

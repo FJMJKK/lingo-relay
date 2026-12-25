@@ -1,83 +1,128 @@
-// One terminal window of a conversation. It doesn't know what translates, or whether a person
-// or an agent is on the other side.
+// The lingo-relay window. You type here in your language, and read here what the terminal says.
 
 import readline from 'node:readline';
+import { PassThrough } from 'node:stream';
+import { setTimeout as wait } from 'node:timers/promises';
 import { styleText } from 'node:util';
-import { add, follow, read } from './conversation.js';
+import { add, create, read } from './conversation.js';
+import { languageName } from './languages.js';
+import { join } from './link.js';
+import { letters } from './screen.js';
+import { conversations, file as settingsFile, terminals } from './settings.js';
+import { openTerminalWindow } from './terminal.js';
 import { translate } from './translate.js';
 
 // Lines that arrive within this many milliseconds were pasted together, so they are one message.
 const PASTE_PAUSE = 50;
+// On an empty line these keys go to the terminal: Enter, Esc, Tab, Shift+Tab and the arrows.
+const KEYS = ['\r', '\x1b', '\t', '\x1b[Z', '\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D'];
 
 const indent = (text) => text.replaceAll('\n', '\n  ');
 
-// side is 'me' or 'other'. answer is only given when an agent replies to what you send.
-export function openWindow({ file, side, service, answer }) {
-  const otherSide = side === 'me' ? 'other' : 'me';
-  const [languages] = read(file);
-  const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
-  const input = readline.createInterface({ input: process.stdin, output: process.stdout, terminal, prompt: '> ' });
-  let opened = false;
+export async function openWindow({ me, terminal, both, service }) {
+  const { stdin, stdout } = process;
+  const interactive = Boolean(stdin.isTTY && stdout.isTTY);
+  const typing = new PassThrough();
+  const input = readline.createInterface({ input: typing, output: stdout, terminal: interactive, prompt: '> ' });
   let closed = false;
 
   // Writes above the line being typed, then puts that line back.
   function print(text) {
-    const typing = terminal && !closed;
-    if (typing) {
-      readline.moveCursor(process.stdout, 0, -input.getCursorPos().rows);
-      readline.cursorTo(process.stdout, 0);
-      readline.clearScreenDown(process.stdout);
+    const busy = interactive && !closed;
+    if (busy) {
+      readline.moveCursor(stdout, 0, -input.getCursorPos().rows);
+      readline.cursorTo(stdout, 0);
+      readline.clearScreenDown(stdout);
       input.prevRows = 0; // Otherwise readline moves up again and overwrites the new text.
     }
-    process.stdout.write(`${text}\n`);
-    if (typing) input.prompt(true);
+    stdout.write(`${text}\n`);
+    if (busy) input.prompt(true);
+  }
+  const note = (text, color = 'dim') => print(styleText(color, `  ${indent(text)}`));
+
+  let conversation;
+  const convert = (text, options) =>
+    translate(text, { ...options, history: read(conversation).slice(1), service });
+  const save = (message) => add(conversation, { ...message, model: service.model });
+  const warn = (doubts) => { if (doubts.length) note(`! Check this one: ${doubts.join('; ')}`, 'yellow'); };
+
+  // What the terminal says. Text that arrives during a translation goes into the next one.
+  let unread = [];
+  // What the translator left out once, such as a status line, is left out again without asking it.
+  const ignored = [];
+  const isNew = (line) => letters(line).length < 8 || !ignored.some((text) => text.includes(letters(line)));
+  let reading = Promise.resolve();
+  async function readTerminal() {
+    if (!unread.length) return;
+    const original = unread.join('\n\n').split('\n').filter(isNew).join('\n').trim();
+    unread = [];
+    if (!letters(original)) return;
+    try {
+      const { translation, doubts } = await convert(original, { from: terminal, to: me, prompt: 'screen.md' });
+      if (/^\W*NOTHING\W*$/.test(translation)) {
+        ignored.push(letters(original));
+        return;
+      }
+      if (both) note(original);
+      print(`< ${indent(translation)}`);
+      warn(doubts);
+      save({ from: 'terminal', original, translation, doubts });
+    } catch (error) {
+      note(`${error.message}\nNot translated:\n${original}`, 'red');
+    }
   }
 
-  function show({ from, original, translation, doubts = [] }) {
-    if (!from) return; // The first record only describes the conversation.
-    const sent = from === side;
-    const lines = [sent ? styleText('dim', `  ${indent(translation)}`) : `< ${indent(translation)}`];
-    // What you just typed is already on the screen. Messages from earlier aren't.
-    if (sent && !opened) lines.unshift(`> ${indent(original)}`);
-    if (doubts.length) lines.push(styleText('yellow', `  ! Check this one: ${doubts.join('; ')}`));
-    if (doubts.length && !sent) lines.push(styleText('dim', `  Original: ${indent(original)}`));
-    print(lines.join('\n'));
-  }
+  let typed; // Reports whether the terminal accepted the message.
+  const onMessage = (message) => {
+    if ('typed' in message) return typed?.(message.typed);
+    unread.push(message.text);
+    reading = reading.then(readTerminal);
+  };
+  const onClose = () => {
+    if (closed) return;
+    note('The terminal window was closed.');
+    input.close();
+  };
 
-  const convert = (text, from, to) =>
-    translate(text, { from: languages[from], to: languages[to], history: read(file).slice(1), service });
-
-  function save(message) {
-    add(file, { ...message, model: service.model });
-    update();
+  let link = await join(terminals, onMessage, onClose);
+  if (!link) {
+    print('Opening a terminal window...');
+    openTerminalWindow(create(conversations, { me, terminal }));
+    for (let tries = 1; !link; tries += 1) {
+      if (tries === 50) print('No window yet. Open another terminal window yourself and run: lingo-relay here');
+      await wait(300);
+      link = await join(terminals, onMessage, onClose);
+    }
   }
+  conversation = link.hello.conversation;
+  print(`Connected. Start any program in the terminal window, or type its name here.
+You read ${languageName(me)}. The terminal gets ${languageName(terminal)}.
+Change this with --me and --terminal, or in ${settingsFile}
+On an empty line, the arrow keys, Enter and Esc go to the terminal. Ctrl+C leaves.
+`);
 
   async function send(text) {
-    const sent = await convert(text, side, otherSide).catch((error) => {
-      throw new Error(`Not sent. ${error.message}`, { cause: error });
-    });
-    save({ from: side, original: text, ...sent });
-    if (!answer) return;
-
-    print(styleText('dim', '  Waiting for an answer...'));
-    const { text: reply, ...details } = await answer(sent.translation);
-    // The answer took time and quota, so keep it even when it can't be translated.
-    const received = await convert(reply, otherSide, side).catch((error) => ({
-      translation: reply,
-      doubts: [`not translated: ${error.message}`],
-    }));
-    save({ from: otherSide, original: reply, ...received, ...details });
+    const asIs = /^[!-~]$/.test(text) || text.startsWith('/'); // A single key or a command.
+    const { translation, doubts } = asIs
+      ? { translation: text, doubts: [] }
+      : await convert(text, { from: me, to: terminal, prompt: 'typed.md' });
+    if (!asIs) note(translation);
+    warn(doubts);
+    const accepted = new Promise((resolve) => { typed = resolve; });
+    link.send({ text: translation });
+    if (!await accepted) {
+      throw new Error("Not sent: the terminal isn't waiting for text. If it shows a menu, answer with a number, or with the arrow keys and Enter.");
+    }
+    if (!asIs) save({ from: 'me', original: text, translation, doubts });
   }
 
-  let queue = Promise.resolve();
+  let sending = Promise.resolve();
   let lines = [];
   let pause;
-
   function submit() {
     const text = lines.join('\n').trim();
     lines = [];
-    if (!text) return;
-    queue = queue.then(() => send(text)).catch((error) => print(styleText('red', `  ${error.message}`)));
+    if (text) sending = sending.then(() => send(text)).catch((error) => note(error.message, 'red'));
   }
 
   input.on('line', (line) => {
@@ -87,22 +132,25 @@ export function openWindow({ file, side, service, answer }) {
       // Text left on the line means the end of a pasted message is still waiting for Enter.
       if (!input.line) submit();
     }, PASTE_PAUSE);
-    if (terminal) input.prompt();
+    if (interactive) input.prompt();
   });
-
+  input.on('SIGINT', () => input.close());
   input.on('close', async () => {
-    closed = true;
     clearTimeout(pause);
     submit();
-    await queue; // Finish what was already entered.
-    stop();
+    await sending;
+    closed = true;
+    if (interactive) stdout.write('\nThe terminal window keeps running. To connect again, run: lingo-relay\n');
+    process.exit();
   });
 
-  // Leaving at once also stops an agent that is still working.
-  input.on('SIGINT', () => process.exit());
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit());
-
-  const { update, stop } = follow(file, show);
-  opened = true;
-  if (terminal) input.prompt();
+  if (interactive) {
+    stdin.setRawMode(true);
+    input.prompt();
+  }
+  stdin.on('data', (data) => {
+    if (interactive && !input.line && !lines.length && KEYS.includes(String(data))) link.send({ key: String(data) });
+    else typing.write(data);
+  });
+  stdin.on('end', () => typing.end());
 }

@@ -5,10 +5,13 @@ import path from 'node:path';
 // Settings and conversations live outside the project, so they can't be published by accident.
 export const home = process.env.LINGO_RELAY_HOME ?? path.join(os.homedir(), '.lingo-relay');
 export const conversations = path.join(home, 'conversations');
+export const terminals = path.join(home, 'terminals');
+export const file = path.join(home, 'settings.json');
 
 const defaults = {
-  me: 'zh-Hans',
-  other: 'en',
+  me: 'zh-Hant', // The language you read.
+  terminal: 'en', // The language the terminal gets.
+  both: false, // Whether to show the original text above each translation.
   service: 'deepseek',
   services: {
     deepseek: {
@@ -25,19 +28,6 @@ const defaults = {
       translateOnly: true,
     },
   },
-  // Commands for the first message and for later ones. The message goes in through stdin and
-  // the answer comes out through stdout. {session} is a new ID for every conversation.
-  agents: {
-    claude: {
-      first: 'claude -p --session-id {session}',
-      next: 'claude -p --resume {session}',
-    },
-    // Codex picks its own session IDs, so it continues the latest session in the folder.
-    codex: {
-      first: 'codex exec -',
-      next: 'codex exec resume --last -',
-    },
-  },
 };
 
 // Lets the settings file change part of a built-in entry, or add a new one.
@@ -47,24 +37,31 @@ function merge(builtIn, changes = {}) {
   return merged;
 }
 
-export function loadSettings({ me, other, service }) {
-  const file = path.join(home, 'settings.json');
-  let saved = {};
-  if (fs.existsSync(file)) {
-    try {
-      // Some Windows editors put an invisible mark at the start of the file.
-      saved = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-    } catch (error) {
-      throw new Error(`Can't read ${file}: ${error.message}`, { cause: error });
-    }
+function readFile() {
+  if (!fs.existsSync(file)) return {};
+  try {
+    // Some Windows editors put an invisible mark at the start of the file.
+    return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (error) {
+    throw new Error(`Can't read ${file}: ${error.message}`, { cause: error });
   }
+}
+
+export function loadSettings(options = {}) {
+  const saved = readFile();
   return {
-    me: me ?? saved.me ?? defaults.me,
-    other: other ?? saved.other ?? defaults.other,
-    service: service ?? saved.service ?? defaults.service,
+    ...defaults,
+    ...saved,
+    ...options,
     services: merge(defaults.services, saved.services),
-    agents: merge(defaults.agents, saved.agents),
   };
+}
+
+// Remembers the chosen languages for the next time.
+export function saveLanguages(chosen) {
+  if (!Object.keys(chosen).length) return;
+  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, `${JSON.stringify({ ...readFile(), ...chosen }, null, 2)}\n`);
 }
 
 export function pick(entries, name, kind) {

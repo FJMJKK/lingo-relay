@@ -1,0 +1,116 @@
+// The terminal window. It runs your normal shell and changes nothing about it. It only tells the
+// lingo-relay window what is new on the screen, and types what that window sends.
+
+import { spawn as start } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import pty from 'node-pty';
+import { offer } from './link.js';
+import { createScreen, letters } from './screen.js';
+import { home, terminals } from './settings.js';
+
+const WINDOWS = process.platform === 'win32';
+
+export function startInTerminal(command, args, options) {
+  if (process.platform === 'darwin') {
+    // node-pty 1.1.0 is published without the permission to run its own helper.
+    const folder = path.dirname(createRequire(import.meta.url).resolve('node-pty/package.json'));
+    const helper = path.join(folder, 'prebuilds', `darwin-${process.arch}`, 'spawn-helper');
+    if (fs.existsSync(helper) && !(fs.statSync(helper).mode & 0o100)) fs.chmodSync(helper, 0o755);
+  }
+  return pty.spawn(command, args, { name: process.env.TERM || 'xterm-256color', cwd: process.cwd(), env: process.env, ...options });
+}
+
+const count = (text, part) => (part ? text.split(part).length - 1 : 0);
+
+// Types a message the way a person would: look whether it appears, then press Enter. If a menu is
+// open, the text doesn't appear, and pressing Enter would choose something by accident.
+export async function typeMessage(text, { write, screen }) {
+  if (/^[!-~]$/.test(text)) {
+    // A single key. In a menu it already is the answer. In a line of text it still needs Enter.
+    const cursor = screen.cursor;
+    write(text);
+    await wait(300);
+    if (screen.character(cursor) === text && screen.cursor.x > cursor.x) write('\r');
+    return true;
+  }
+  const end = letters(text).slice(-30);
+  const appearances = () => count(letters(screen.visible()), end);
+  const before = appearances();
+  screen.willType(text);
+  const command = text.startsWith('/');
+  write(screen.pasteMode && !command ? `\x1b[200~${text}\x1b[201~` : text.replace(/\s*\n\s*/g, ' '));
+  for (let tries = 0; tries < 40; tries += 1) {
+    await wait(50);
+    if (appearances() > before || /\[Pasted/i.test(screen.visible())) {
+      await wait(150); // Some programs still treat an Enter that comes too soon as pasted text.
+      write('\r');
+      return true;
+    }
+  }
+  return false;
+}
+
+export function runTerminal(conversation) {
+  const { stdin, stdout } = process;
+  if (!stdin.isTTY || !stdout.isTTY) throw new Error('Run this in a terminal window.');
+  const size = () => ({ cols: stdout.columns, rows: stdout.rows });
+  const screen = createScreen(size());
+  const [shell, args] = WINDOWS ? ['powershell.exe', ['-NoLogo']] : [process.env.SHELL || '/bin/sh', ['-l']];
+  const program = startInTerminal(shell, args, size());
+  let send;
+  let queue = Promise.resolve();
+
+  // Moving through a menu changes no words, so tell the other window which option is selected now.
+  async function pressKey(key) {
+    const before = screen.visible().split('\n');
+    program.write(key);
+    await wait(250);
+    const chosen = screen.visible().split('\n').filter((line) => !before.includes(line) && /^\s*[❯›>▶→●*]/u.test(line));
+    if (key.startsWith('\x1b[') && chosen.length === 1) send?.({ text: chosen[0] });
+  }
+
+  const close = offer(terminals, { conversation }, {
+    onJoin: (reply) => { screen.forget(); send = reply; },
+    onLeave: () => { send = undefined; },
+    onMessage: ({ key, text }) => {
+      if (key) return pressKey(key);
+      queue = queue.then(() => typeMessage(text, { write: (data) => program.write(data), screen }))
+        .then((typed) => send?.({ typed }));
+    },
+  });
+
+  program.onData((data) => { stdout.write(data); screen.write(data); });
+  stdin.setRawMode(true).setEncoding('utf8').on('data', (data) => program.write(data));
+  stdout.on('resize', () => { program.resize(stdout.columns, stdout.rows); screen.resize(size()); });
+  setInterval(() => {
+    if (!send) return;
+    const text = screen.takeNew();
+    if (text) send({ text });
+  }, 150);
+
+  const leave = (code) => { close(); process.exit(code); };
+  program.onExit(({ exitCode }) => leave(exitCode));
+  for (const signal of ['SIGHUP', 'SIGTERM']) process.on(signal, () => leave(0));
+}
+
+// Opens a new window that runs runTerminal. It uses your default terminal app.
+export function openTerminalWindow(conversation) {
+  const command = [process.execPath, process.argv[1], 'here', conversation];
+  if (WINDOWS) {
+    const line = `start "lingo-relay" ${command.map((part) => `"${part}"`).join(' ')}`;
+    start('cmd.exe', ['/d', '/c', line], { windowsVerbatimArguments: true, stdio: 'ignore' }).on('error', () => {});
+  } else if (process.platform === 'darwin') {
+    const quote = (part) => `'${part.replaceAll("'", "'\\''")}'`;
+    const file = path.join(home, 'open-terminal.command');
+    fs.writeFileSync(file, `#!/bin/sh
+cd ${quote(process.cwd())}
+export LINGO_RELAY_HOME=${quote(home)}
+exec ${command.map(quote).join(' ')}
+`);
+    fs.chmodSync(file, 0o700);
+    start('open', [file], { stdio: 'ignore' }).on('error', () => {});
+  }
+}

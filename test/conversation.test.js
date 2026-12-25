@@ -4,8 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { add, create, follow, latest, read } from '../src/conversation.js';
-import { waitFor } from './helpers.js';
+import { add, create, latest, read } from '../src/conversation.js';
 
 function temporaryFolder(t) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'lingo-relay-'));
@@ -13,35 +12,11 @@ function temporaryFolder(t) {
   return path.join(folder, 'conversations');
 }
 
-test('a window sees earlier and new messages once, in order', async (t) => {
-  const file = create(temporaryFolder(t), { me: 'zh-Hans', other: 'en' });
+test('a conversation can be read again, without a line that was cut off', (t) => {
+  const file = create(temporaryFolder(t), { me: 'zh-Hant', terminal: 'en' });
   add(file, { from: 'me', original: '你好', translation: 'Hello' });
-
-  const seen = [];
-  const { stop } = follow(file, (record) => seen.push(record), 10);
-  add(file, { from: 'other', original: 'Hi', translation: '嗨' });
-  await waitFor(() => seen.length === 3);
-  stop();
-
-  assert.deepEqual(seen.map((record) => record.original), [undefined, '你好', 'Hi']);
-  assert.deepEqual(read(file), seen);
-});
-
-test('a half-written line is read only once it is complete', async (t) => {
-  const file = create(temporaryFolder(t), {});
-  const seen = [];
-  const { stop } = follow(file, (record) => seen.push(record), 10);
-
-  // Byte 15 is in the middle of the first Chinese character.
-  const line = Buffer.from(`${JSON.stringify({ original: '终端' })}\n`);
-  fs.appendFileSync(file, line.subarray(0, 15));
-  await wait(100);
-  assert.equal(seen.length, 1);
-
-  fs.appendFileSync(file, line.subarray(15));
-  await waitFor(() => seen.length === 2);
-  stop();
-  assert.equal(seen[1].original, '终端');
+  fs.appendFileSync(file, '{"from":"termi');
+  assert.deepEqual(read(file).map((record) => record.original), [undefined, '你好']);
 });
 
 test('the latest conversation is the newest file', async (t) => {

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { translate } from '../src/translate.js';
 import { startFakeService } from './helpers.js';
 
-const languages = { from: 'zh-Hans', to: 'en' };
+const languages = { from: 'zh-Hans', to: 'en', prompt: 'typed.md' };
 
 test('sends one request, with the key from the environment', async (t) => {
   const { requests, service } = await startFakeService(t, () => 'Hello');
@@ -63,5 +63,5 @@ test('says what went wrong', async (t) => {
   await assert.rejects(attempt({}), /answered 401: Invalid key/);
   await assert.rejects(attempt({ keyEnv: 'LINGO_MISSING_KEY' }), /LINGO_MISSING_KEY/);
   await assert.rejects(attempt({ url: 'http://127.0.0.1:1' }), /Can't reach/);
-  await assert.rejects(translate('你好', { from: 'zh-Hans', to: 'xx', service }), /Unknown language code "xx"/);
+  await assert.rejects(translate('你好', { ...languages, to: 'xx', service }), /Unknown language code "xx"/);
 });
