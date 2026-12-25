@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { setTimeout as wait } from 'node:timers/promises';
 
 // Starts a stand-in translation service. answer(prompt, count) returns the translation,
-// or { status, error } to imitate a failure.
+// { status, error } to imitate a failure, or null to drop the connection.
 export async function startFakeService(t, answer) {
   const requests = [];
   const server = createServer(async (request, response) => {
@@ -12,6 +12,7 @@ export async function startFakeService(t, answer) {
     requests.push({ path: request.url, authorization: request.headers.authorization, ...JSON.parse(body) });
 
     const result = answer(requests.at(-1).messages[0].content, requests.length);
+    if (!result) return request.socket.destroy();
     const worked = typeof result === 'string';
     response.writeHead(worked ? 200 : result.status, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(worked

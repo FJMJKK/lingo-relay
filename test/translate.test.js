@@ -51,10 +51,11 @@ test('marks a doubtful translation instead of hiding it', async (t) => {
   assert.deepEqual(result.doubts, ['number changed or missing: 50']);
 });
 
-test('tries again when the service is busy', async (t) => {
-  const { requests, service } = await startFakeService(t, (prompt, count) => (count === 1 ? { status: 503, error: 'busy' } : 'Hello'));
+test('tries again when the connection drops or the service is busy', async (t) => {
+  const answers = [null, { status: 503, error: 'busy' }, 'Hello'];
+  const { requests, service } = await startFakeService(t, (prompt, count) => answers[count - 1]);
   assert.equal((await translate('你好', { ...languages, service })).translation, 'Hello');
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 3);
 });
 
 test('says what went wrong', async (t) => {

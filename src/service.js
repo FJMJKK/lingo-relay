@@ -12,15 +12,16 @@ export function keyFor({ keyEnv }) {
   return key;
 }
 
+// Tries up to three times when the service is busy or the connection drops.
 async function send(url, request, seconds, attempt = 1) {
-  let response;
+  const last = attempt === 3;
   try {
-    response = await fetch(url, { ...request, signal: AbortSignal.timeout(seconds * 1000) });
+    const response = await fetch(url, { ...request, signal: AbortSignal.timeout(seconds * 1000) });
+    if (last || !WORTH_RETRYING.includes(response.status)) return response;
   } catch (error) {
-    const reason = error.name === 'TimeoutError' ? `No answer within ${seconds} seconds from` : "Can't reach";
-    throw new Error(`${reason} ${url}`, { cause: error });
+    if (error.name === 'TimeoutError') throw new Error(`No answer within ${seconds} seconds from ${url}`, { cause: error });
+    if (last) throw new Error(`Can't reach ${url}`, { cause: error });
   }
-  if (!WORTH_RETRYING.includes(response.status) || attempt === 3) return response;
   await wait(attempt * 1000);
   return send(url, request, seconds, attempt + 1);
 }
