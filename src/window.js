@@ -17,6 +17,9 @@ const PASTE_PAUSE = 50;
 // On an empty line these keys go to the terminal: Enter, Esc, Tab, Shift+Tab and the arrows.
 const KEYS = ['\r', '\x1b', '\t', '\x1b[Z', '\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D'];
 
+// A short reply such as "Done." or "42". It is never clutter, but the translator may think so.
+const SHORT_REPLY = /^[^\p{L}\p{N}]*[\p{L}\p{N}][\p{L}\p{N}\s.,:;!?¿¡'’"-]{0,40}$/u;
+
 const indent = (text) => text.replaceAll('\n', '\n  ');
 
 export async function openWindow({ me, terminal, both, service }) {
@@ -58,10 +61,13 @@ export async function openWindow({ me, terminal, both, service }) {
     unread = [];
     if (!letters(original)) return;
     try {
-      const { translation, doubts } = await convert(original, { from: terminal, to: me, prompt: 'screen.md' });
+      let { translation, doubts } = await convert(original, { from: terminal, to: me, prompt: 'screen.md' });
       if (/^\W*NOTHING\W*$/.test(translation)) {
-        ignored.push(letters(original));
-        return;
+        if (!SHORT_REPLY.test(original)) {
+          ignored.push(letters(original));
+          return;
+        }
+        ({ translation } = await convert(original, { from: terminal, to: me, prompt: 'typed.md' }));
       }
       if (both) note(original);
       print(`< ${indent(translation)}`);

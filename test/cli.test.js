@@ -15,7 +15,7 @@ const PROGRAM = path.join(import.meta.dirname, '..', 'bin', 'lingo-relay.js');
 const QUESTIONS = path.join(import.meta.dirname, 'fake-program.js');
 
 // All the stand-in translation service knows.
-const TYPED = { 小明: 'Ming', 先不要: 'Not yet' };
+const TYPED = { 小明: 'Ming', 先不要: 'Not yet', 'OK.': '好。' };
 const SCREEN = {
   'What is your name?': '你叫什麼名字？',
   'Welcome, Ming.': '歡迎，Ming。',
@@ -89,6 +89,7 @@ test('a person talks to a program in the terminal, each in their own language', 
   window.type(`node "${QUESTIONS}"`);
   await see(window, '< 你叫什麼名字？');
   window.type('小明');
+  await see(window, '< 好。'); // A short reply is shown, even if the service would leave it out.
   await see(window, '歡迎，Ming。');
   await see(window, '2. 否');
 
