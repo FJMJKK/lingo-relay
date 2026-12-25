@@ -60,13 +60,13 @@ export function openWindow({ file, side, service, answer }) {
     if (!answer) return;
 
     print(styleText('dim', '  Waiting for an answer...'));
-    const reply = await answer(sent.translation);
+    const { text: reply, ...details } = await answer(sent.translation);
     // The answer took time and quota, so keep it even when it can't be translated.
-    const received = await convert(reply.text, otherSide, side).catch((error) => ({
-      translation: reply.text,
+    const received = await convert(reply, otherSide, side).catch((error) => ({
+      translation: reply,
       doubts: [`not translated: ${error.message}`],
     }));
-    save({ from: otherSide, original: reply.text, ...received, session: reply.session });
+    save({ from: otherSide, original: reply, ...received, ...details });
   }
 
   let queue = Promise.resolve();

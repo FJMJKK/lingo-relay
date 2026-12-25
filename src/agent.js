@@ -47,12 +47,12 @@ function run(command, message) {
 }
 
 // Returns a function that sends the agent one message and gives back its answer.
-// session is only given when an earlier conversation continues.
-export function startAgent({ first, next }, session) {
+// session is only given when an earlier conversation with the same agent continues.
+export function startAgent(name, { first, next }, session) {
   return async (message) => {
     const id = session ?? randomUUID();
     const text = await run((session ? next : first).replaceAll('{session}', id), message);
     session = id; // Only now is there a conversation to continue.
-    return { text, session };
+    return { text, agent: name, session };
   };
 }

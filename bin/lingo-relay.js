@@ -55,13 +55,13 @@ async function main() {
   Object.values(start).forEach(languageName); // Stops here if a language code is wrong.
   const file = values.continue ? latestConversation() : create(conversations, start);
   const [{ me, other }, ...messages] = read(file);
-  const session = messages.findLast((message) => message.session)?.session;
+  const session = messages.findLast((message) => message.agent === command)?.session;
 
   console.log(`You: ${languageName(me)}. ${command ?? 'Other side'}: ${languageName(other)}.
 To see the other side, open a second window and run: lingo-relay other
 Saved in ${file}
 `);
-  openWindow({ file, side: 'me', service, answer: agent && startAgent(agent, session) });
+  openWindow({ file, side: 'me', service, answer: agent && startAgent(command, agent, session) });
 }
 
 main().catch((error) => {

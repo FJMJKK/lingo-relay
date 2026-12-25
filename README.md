@@ -77,7 +77,7 @@ This model can only translate, so `lingo-relay review` needs another service to 
 | `lingo-relay other` | Open the second window, in the other side's language |
 | `lingo-relay review` | Show the latest conversation side by side and look for mistakes |
 
-Add `--continue` to go on with the latest conversation. Add `--me` and `--other` to change the languages, for example `--me zh-Hant --other es`.
+Add `--continue` to go on with the latest conversation. If you switch to a different agent, it starts without knowing the earlier messages. Add `--me` and `--other` to change the languages, for example `--me zh-Hant --other es`.
 
 To talk to someone who isn't at your computer, paste their messages into the second window, and copy the translations into whatever app you use.
 

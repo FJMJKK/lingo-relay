@@ -60,6 +60,7 @@ async function prepare(t) {
     services: { 'stand-in': service },
     agents: {
       robot: { first: command('first'), next: command('next') },
+      helper: { first: command('first'), next: command('next') },
       stranger: { first: command('unknown') },
       broken: { first: 'node -e "process.exit(3)"' },
     },
@@ -112,6 +113,20 @@ test('any command-line agent can be the other side, and its session continues', 
   ]);
   assert.match(calls[0].session, /^[0-9a-f-]{36}$/);
   assert.equal(calls[1].session, calls[0].session);
+});
+
+test('continuing with a different agent starts a new session for it', async (t) => {
+  const { log, open } = await prepare(t);
+  for (const args of [['robot'], ['helper', '--continue'], ['robot', '--continue']]) {
+    const window = open(...args);
+    window.type('你好');
+    assert.equal(await window.finish(), 0);
+  }
+
+  const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(calls.map((call) => call.turn), ['first', 'first', 'next']);
+  assert.notEqual(calls[1].session, calls[0].session);
+  assert.equal(calls[2].session, calls[0].session);
 });
 
 test('problems are shown, and an answer is never lost', async (t) => {
