@@ -4,7 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const parse = (text) => text.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+// The other window may still be writing the last line, so only complete lines count.
+const parse = (text) =>
+  text.slice(0, text.lastIndexOf('\n') + 1).split('\n').filter(Boolean).map((line) => JSON.parse(line));
 
 export function create(folder, start) {
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -29,13 +31,13 @@ export function read(file) {
   return parse(fs.readFileSync(file, 'utf8'));
 }
 
-// Calls onRecord for every record in the file, then for each new one. Returns a function that
-// stops it. Checking the size works the same on macOS and Windows, which fs.watch doesn't.
+// Calls onRecord for every record in the file, then for each new one as it arrives.
+// Checking the size works the same on macOS and Windows, which fs.watch doesn't.
 export function follow(file, onRecord, interval = 300) {
   let position = 0;
-  let unfinished = Buffer.alloc(0);
+  let unread = Buffer.alloc(0);
 
-  function check() {
+  function update() {
     const { size } = fs.statSync(file);
     if (size <= position) return;
     const added = Buffer.alloc(size - position);
@@ -43,18 +45,17 @@ export function follow(file, onRecord, interval = 300) {
     try {
       const count = fs.readSync(handle, added, 0, added.length, position);
       position += count;
-      unfinished = Buffer.concat([unfinished, added.subarray(0, count)]);
+      unread = Buffer.concat([unread, added.subarray(0, count)]);
     } finally {
       fs.closeSync(handle);
     }
-    // The other window may be in the middle of a line, so only take complete ones.
-    const end = unfinished.lastIndexOf('\n') + 1;
-    const complete = unfinished.toString('utf8', 0, end);
-    unfinished = unfinished.subarray(end);
+    const end = unread.lastIndexOf('\n') + 1;
+    const complete = unread.toString('utf8', 0, end);
+    unread = unread.subarray(end);
     parse(complete).forEach(onRecord);
   }
 
-  check();
-  const timer = setInterval(check, interval);
-  return () => clearInterval(timer);
+  update();
+  const timer = setInterval(update, interval);
+  return { update, stop: () => clearInterval(timer) };
 }

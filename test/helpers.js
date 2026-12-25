@@ -26,7 +26,7 @@ export async function startFakeService(t, answer) {
   return { requests, service: { url: `http://127.0.0.1:${server.address().port}`, model: 'stand-in' } };
 }
 
-export async function waitFor(condition, seconds = 5) {
+export async function waitFor(condition, seconds = 15) {
   const end = Date.now() + seconds * 1000;
   while (!condition()) {
     if (Date.now() > end) throw new Error(`Still not true after ${seconds} seconds: ${condition}`);

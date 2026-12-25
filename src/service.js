@@ -3,28 +3,31 @@
 
 import { setTimeout as wait } from 'node:timers/promises';
 
-const TIMEOUT_SECONDS = 120; // A local model can take a while to load the first time.
 const WORTH_RETRYING = [408, 429, 500, 502, 503, 504];
 
-async function send(url, request, attempt = 1) {
+export function keyFor({ keyEnv }) {
+  if (!keyEnv) return undefined;
+  const key = process.env[keyEnv];
+  if (!key) throw new Error(`No key found. Set the environment variable ${keyEnv} and start again.`);
+  return key;
+}
+
+async function send(url, request, seconds, attempt = 1) {
   let response;
   try {
-    response = await fetch(url, { ...request, signal: AbortSignal.timeout(TIMEOUT_SECONDS * 1000) });
+    response = await fetch(url, { ...request, signal: AbortSignal.timeout(seconds * 1000) });
   } catch (error) {
-    const reason = error.name === 'TimeoutError' ? `No answer within ${TIMEOUT_SECONDS} seconds from` : "Can't reach";
+    const reason = error.name === 'TimeoutError' ? `No answer within ${seconds} seconds from` : "Can't reach";
     throw new Error(`${reason} ${url}`, { cause: error });
   }
   if (!WORTH_RETRYING.includes(response.status) || attempt === 3) return response;
   await wait(attempt * 1000);
-  return send(url, request, attempt + 1);
+  return send(url, request, seconds, attempt + 1);
 }
 
-export async function ask(service, prompt) {
-  const key = service.keyEnv && process.env[service.keyEnv];
-  if (service.keyEnv && !key) {
-    throw new Error(`No key found. Set the environment variable ${service.keyEnv} and start again.`);
-  }
-
+// The default time limit is generous because a local model can take a while to load.
+export async function ask(service, prompt, seconds = 120) {
+  const key = keyFor(service);
   const response = await send(`${service.url.replace(/\/+$/, '')}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(key && { Authorization: `Bearer ${key}` }) },
@@ -33,7 +36,7 @@ export async function ask(service, prompt) {
       messages: [{ role: 'user', content: prompt }],
       ...service.extra,
     }),
-  });
+  }, seconds);
 
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {

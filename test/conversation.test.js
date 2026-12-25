@@ -18,7 +18,7 @@ test('a window sees earlier and new messages once, in order', async (t) => {
   add(file, { from: 'me', original: '你好', translation: 'Hello' });
 
   const seen = [];
-  const stop = follow(file, (record) => seen.push(record), 10);
+  const { stop } = follow(file, (record) => seen.push(record), 10);
   add(file, { from: 'other', original: 'Hi', translation: '嗨' });
   await waitFor(() => seen.length === 3);
   stop();
@@ -30,7 +30,7 @@ test('a window sees earlier and new messages once, in order', async (t) => {
 test('a half-written line is read only once it is complete', async (t) => {
   const file = create(temporaryFolder(t), {});
   const seen = [];
-  const stop = follow(file, (record) => seen.push(record), 10);
+  const { stop } = follow(file, (record) => seen.push(record), 10);
 
   // Byte 15 is in the middle of the first Chinese character.
   const line = Buffer.from(`${JSON.stringify({ original: '终端' })}\n`);
