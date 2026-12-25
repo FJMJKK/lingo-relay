@@ -1,0 +1,22 @@
+{
+  "name": "lingo-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Two-way translated conversations in two terminal windows",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "lingo-relay": "bin/lingo-relay.js"
+  },
+  "files": [
+    "bin",
+    "prompts",
+    "src"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}
