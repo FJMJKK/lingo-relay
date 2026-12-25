@@ -12,6 +12,10 @@ test('number formats may differ between languages', () => {
   assert.deepEqual(findDoubts('The total is 1,250.50 euros.', 'El total es 1.250,50 euros.', 'es'), []);
 });
 
+test('dates and times may be written differently', () => {
+  assert.deepEqual(findDoubts('会议在12月25日下午3点', 'The meeting is on December 25 at 3:00 p.m.', 'en'), []);
+});
+
 test('technical words in a Chinese sentence are fine', () => {
   const original = 'Run Node.js in GitHub Actions.';
   assert.deepEqual(findDoubts(original, '请在 GitHub Actions 里运行 Node.js。', 'zh-Hans'), []);
