@@ -119,11 +119,13 @@ The agent runs in the background, so it can't ask you to approve anything. It ke
 - **Codex** can only read files by default. It also refuses to run outside a Git repository, unless you add `--skip-git-repo-check` to its commands.
 - **Claude Code** refuses anything that needs approval and isn't already allowed in your Claude Code settings.
 
+Only start an agent in folders you trust. In the background, Claude Code runs a project's own hooks and MCP servers without asking you first.
+
 To allow more, add an agent with other options, like `claude-edits` above. Keep in mind that a mistranslated instruction could then change the wrong file.
 
 ## How translations are checked
 
-- The translator sees up to six earlier messages, so names and terms stay the same.
+- The translator sees up to six earlier messages, so names and terms stay the same. TranslateGemma, the local model above, is the exception: it only sees the message itself.
 - After each translation, the tool checks that numbers, links and code are unchanged and that the text is in the right writing system. A line starting with `!` marks anything doubtful.
 - Those checks can't notice a wrong meaning. `lingo-relay review` asks the translation service to look for that in a saved conversation.
 
@@ -138,9 +140,10 @@ The translation rules are in [prompts/translate.md](prompts/translate.md), and y
 ## Limits
 
 - You see the conversation, not the agent's own screen. An answer appears once the agent has finished.
-- Codex continues the latest session in the folder, so don't use another Codex there at the same time.
+- Codex continues the latest session in the folder. Use `--continue` in the same folder as before, and don't use another Codex there at the same time.
+- A future version of Claude Code will by default stop using your claude.ai login for background runs, as [its documentation](https://code.claude.com/docs/en/headless) says. You may then need an API key, or other options in the agent's commands.
 - The automated tests run on macOS and Windows, but real use on Windows is not yet verified on real hardware.
-- Claude Code has been tried with the real program. Codex is set up from its documentation and source code, and hasn't been tried yet.
+- Tried on macOS with the real Claude Code (2.1.358) and the real Codex (0.180.0). For Codex, a stand-in played the model behind it.
 
 ## Development
 
