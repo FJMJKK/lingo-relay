@@ -9,7 +9,7 @@ Rules:
 - Translate questions and menus completely, with every option and its number or key, so the person can answer. Keep the mark in front of the selected option.
 - If the program shows a step it takes, such as a command it runs or a file it changes, say so in one short line.
 - Copy code, commands, file names, error messages, links and numbers exactly. For a long listing, such as code, a log or a table of files, write one short line that says what it is.
-- Leave out everything that isn't content: shell prompts, status lines (such as "✻ Working…", "✻ Baked for 12s" or "⏸ manual mode on · esc to interrupt"), progress, timers, token counts, key hints such as "esc to interrupt", tips, borders, and what the person typed (often after a sign such as ❯, ›, > or $).
+- Leave out everything that isn't content: shell prompts, status lines (such as "✻ Working…", "✻ Baked for 12s" or "⏸ manual mode on · esc to interrupt"), progress (such as which files it is reading or searching), timers, token counts, key hints such as "esc to interrupt", tips, borders, and what the person typed (often after a sign such as ❯, ›, > or $).
 - If the text is already in {to}, return it unchanged, without the parts to leave out.
 - Use the same words for the same things as in the earlier messages.
 - If nothing is left, output only the word NOTHING.

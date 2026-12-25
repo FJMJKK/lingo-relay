@@ -12,6 +12,7 @@ import { createScreen, letters } from './screen.js';
 import { home, terminals } from './settings.js';
 
 const WINDOWS = process.platform === 'win32';
+const SELECTED = /^\s*[❯›>▶→●*]/u; // How menus mark the selected option.
 
 export function startInTerminal(command, args, options) {
   if (process.platform === 'darwin') {
@@ -29,11 +30,17 @@ const count = (text, part) => (part ? text.split(part).length - 1 : 0);
 // open, the text doesn't appear, and pressing Enter would choose something by accident.
 export async function typeMessage(text, { write, screen }) {
   if (/^[!-~]$/.test(text)) {
-    // A single key. In a menu it already is the answer. In a line of text it still needs Enter.
-    const cursor = screen.cursor;
+    // A single key. In most menus it already is the answer. It still needs Enter in a line of text,
+    // and in a menu that only selected that option. If anything else changed, there may be a new
+    // question on the screen that nobody has read yet.
+    const { cursor } = screen;
+    const before = letters(screen.visible());
     write(text);
     await wait(300);
-    if (screen.character(cursor) === text && screen.cursor.x > cursor.x) write('\r');
+    const inLine = screen.character(cursor) === text && screen.cursor.x > cursor.x;
+    const selected = letters(screen.visible()) === before
+      && screen.visible().split('\n').some((line) => SELECTED.test(line) && letters(line).startsWith(text));
+    if (inLine || (/\d/.test(text) && selected)) write('\r');
     return true;
   }
   const end = letters(text).slice(-30);
@@ -68,7 +75,7 @@ export function runTerminal(conversation) {
     const before = screen.visible().split('\n');
     program.write(key);
     await wait(250);
-    const chosen = screen.visible().split('\n').filter((line) => !before.includes(line) && /^\s*[❯›>▶→●*]/u.test(line));
+    const chosen = screen.visible().split('\n').filter((line) => !before.includes(line) && SELECTED.test(line));
     if (key.startsWith('\x1b[') && chosen.length === 1) send?.({ text: chosen[0] });
   }
 

@@ -65,3 +65,17 @@ test('a question that waits for input is reported, what is typed after it is not
   screen.takeNew(2100);
   assert.equal(screen.takeNew(3000), 'Good morning\nWe say: Good morning'); // The answer, not the echo.
 });
+
+test('a typed message that comes back into view is not new', async () => {
+  const { screen, draw } = open();
+  screen.willType('Where is the station?');
+  await draw('> Where is the station?\n');
+  screen.takeNew(0);
+  assert.equal(screen.takeNew(1000), '');
+  await draw('\x1b[2J\x1b[HPick a map:\n'); // A menu covers the screen, then closes again.
+  screen.takeNew(1100);
+  assert.equal(screen.takeNew(2000), 'Pick a map:');
+  await draw('\x1b[2J\x1b[H> Where is the station?\nTurn left.\n');
+  screen.takeNew(2100);
+  assert.equal(screen.takeNew(3000), 'Turn left.');
+});

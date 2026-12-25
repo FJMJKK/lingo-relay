@@ -52,6 +52,7 @@ export function createScreen(size) {
   const terminal = new headless.Terminal({ ...size, scrollback: 1000, allowProposedApi: true });
   const known = { normal: [], alternate: [] };
   let typed = []; // The letters lingo-relay typed itself, until they have shown up on the screen.
+  const echoes = new Set(); // Lines that showed what it typed. They can come back into view.
   let shown = ''; // The letters of everything reported so far.
   const prompts = new Set(); // Lines that wait for input, such as "$ " or "Your name: ".
 
@@ -89,7 +90,8 @@ export function createScreen(size) {
     const prompt = [...prompts].find((start) => text.startsWith(start)) ?? '';
     const line = letters(text.slice(prompt.length));
     const index = line ? typed.findIndex((rest) => rest.startsWith(line)) : -1;
-    if (index < 0) return false;
+    if (index < 0) return echoes.has(text);
+    if (/^[^\p{L}\p{N}]/u.test(text)) echoes.add(text);
     typed[index] = typed[index].slice(line.length);
     typed = typed.filter(Boolean);
     return true;
