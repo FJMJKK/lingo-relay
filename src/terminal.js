@@ -69,11 +69,12 @@ export function runTerminal(conversation) {
   const program = startInTerminal(shell, args, size());
   let send;
   let queue = Promise.resolve();
+  const type = (data) => { screen.input(data); program.write(data); };
 
   // Moving through a menu changes no words, so tell the other window which option is selected now.
   async function pressKey(key) {
     const before = screen.visible().split('\n');
-    program.write(key);
+    type(key);
     await wait(250);
     const chosen = screen.visible().split('\n').filter((line) => !before.includes(line) && SELECTED.test(line));
     if (key.startsWith('\x1b[') && chosen.length === 1) send?.({ text: chosen[0] });
@@ -86,7 +87,7 @@ export function runTerminal(conversation) {
     onLeave: () => { send = undefined; },
     onMessage: ({ key, text }) => {
       if (key) return pressKey(key);
-      queue = queue.then(() => typeMessage(text, { write: (data) => program.write(data), screen }))
+      queue = queue.then(() => typeMessage(text, { write: type, screen }))
         .then((typed) => send?.({ typed }));
     },
   });
@@ -95,7 +96,7 @@ export function runTerminal(conversation) {
     stdout.write(data);
     screen.write(data, () => { if (!close && screen.visible().trim()) close = connect(); });
   });
-  stdin.setRawMode(true).setEncoding('utf8').on('data', (data) => program.write(data));
+  stdin.setRawMode(true).setEncoding('utf8').on('data', type);
   stdout.on('resize', () => { program.resize(stdout.columns, stdout.rows); screen.resize(size()); });
   setInterval(() => {
     if (!send) return;

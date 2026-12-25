@@ -117,6 +117,7 @@ Any service that accepts OpenAI-style chat requests works. `keyEnv` is the name 
 - **Passwords:** type them in the terminal window, never in the lingo-relay window.
 - **Your own terminal app:** lingo-relay can't connect to a terminal that is already open. Run `lingo-relay here` in the app you like, then `lingo-relay` in another window.
 - **Long code and logs** are only mentioned, because you can see them in the terminal.
+- **Long answers:** make the terminal window tall. A program that uses the whole window, such as Claude Code, may skip lines that don't fit.
 - **Windows:** the automated tests run there, but it is not yet verified on real hardware.
 
 ## Development
