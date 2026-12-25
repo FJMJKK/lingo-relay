@@ -16,7 +16,7 @@ Every message is saved with its original and its translation, so you can check t
 
 - macOS or Windows, with [Node.js](https://nodejs.org) 24 or newer. The tool uses no other packages.
 - Something that translates: a [DeepSeek](https://platform.deepseek.com) key, a local model, or any service that accepts OpenAI-style chat requests.
-- The agent you want to talk to, installed and signed in.
+- The agent you want to talk to, signed in and available as a command. If `codex --version` or `claude --version` doesn't work in your terminal, install that command, or put its full path in the [settings](#settings). A desktop app alone may not be enough.
 
 ## Install
 
