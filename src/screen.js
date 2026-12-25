@@ -127,8 +127,8 @@ export function createScreen(size) {
       const taken = all.slice(0, Math.max(end, 0)).filter((line) => !line.done);
       taken.forEach((line) => { line.done = true; });
 
-      // A line that waits for input is worth reading once. After that, someone is typing there.
-      const typing = ({ text, typing: atEnd }) => atEnd && [...prompts].some((prompt) => text.startsWith(prompt));
+      // A line that waits for input is worth reading. What someone types after it is not.
+      const typing = ({ text, typing: atEnd }) => atEnd && [...prompts].some((prompt) => text.trimEnd() !== prompt && text.startsWith(prompt));
       const fresh = taken.filter((line) => line.letters && !line.animated && !wasTyped(line) && !typing(line));
       taken.filter((line) => line.typing).forEach((line) => prompts.add(line.text.trimEnd()));
       if (!fresh.length || wasShown(fresh)) return '';

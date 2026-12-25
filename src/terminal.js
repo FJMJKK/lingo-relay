@@ -49,7 +49,7 @@ export async function typeMessage(text, { write, screen }) {
   screen.willType(text);
   const command = text.startsWith('/');
   write(screen.pasteMode && !command ? `\x1b[200~${text}\x1b[201~` : text.replace(/\s*\n\s*/g, ' '));
-  for (let tries = 0; tries < 40; tries += 1) {
+  for (let tries = 0; tries < 80; tries += 1) {
     await wait(50);
     if (appearances() > before || /\[Pasted/i.test(screen.visible())) {
       await wait(150); // Some programs still treat an Enter that comes too soon as pasted text.
@@ -79,7 +79,9 @@ export function runTerminal(conversation) {
     if (key.startsWith('\x1b[') && chosen.length === 1) send?.({ text: chosen[0] });
   }
 
-  const close = offer(terminals, { conversation }, {
+  // Connects once the shell shows something. What is typed while it still starts can get lost.
+  let close;
+  const connect = () => offer(terminals, { conversation }, {
     onJoin: (reply) => { screen.forget(); send = reply; },
     onLeave: () => { send = undefined; },
     onMessage: ({ key, text }) => {
@@ -89,7 +91,10 @@ export function runTerminal(conversation) {
     },
   });
 
-  program.onData((data) => { stdout.write(data); screen.write(data); });
+  program.onData((data) => {
+    stdout.write(data);
+    screen.write(data, () => { if (!close && screen.visible().trim()) close = connect(); });
+  });
   stdin.setRawMode(true).setEncoding('utf8').on('data', (data) => program.write(data));
   stdout.on('resize', () => { program.resize(stdout.columns, stdout.rows); screen.resize(size()); });
   setInterval(() => {
@@ -98,7 +103,7 @@ export function runTerminal(conversation) {
     if (text) send({ text });
   }, 150);
 
-  const leave = (code) => { close(); process.exit(code); };
+  const leave = (code) => { close?.(); process.exit(code); };
   program.onExit(({ exitCode }) => leave(exitCode));
   for (const signal of ['SIGHUP', 'SIGTERM']) process.on(signal, () => leave(0));
 }

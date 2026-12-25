@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { stripVTControlCharacters } from 'node:util';
 import { startFakeService, waitFor } from './helpers.js';
 import { startInTerminal } from '../src/terminal.js';
 
@@ -40,6 +41,7 @@ async function prepare(t) {
   if (process.platform !== 'win32') env.SHELL = '/bin/sh';
 
   const stops = [];
+  const windows = [];
   t.after(async () => {
     await Promise.all(stops.map((stop) => stop()));
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -47,6 +49,7 @@ async function prepare(t) {
   const run = (...args) => {
     const child = spawn(process.execPath, [PROGRAM, ...args], { env });
     const window = { output: '', type: (text) => child.stdin.write(`${text}\n`) };
+    windows.push(window);
     window.ended = new Promise((resolve) => child.on('close', resolve));
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding('utf8').on('data', (text) => { window.output += text; });
@@ -56,33 +59,49 @@ async function prepare(t) {
   };
   const openTerminal = () => {
     const terminal = startInTerminal(process.execPath, [PROGRAM, 'here'], { cols: 100, rows: 30, env });
-    const window = { output: '' };
+    const window = { output: '', type: (text) => terminal.write(`${text}\r`) };
+    windows.push(window);
     window.ended = new Promise((resolve) => terminal.onExit(resolve));
     terminal.onData((text) => { window.output += text; });
     stops.push(() => { terminal.kill(); return window.ended; });
     return window;
   };
-  return { home, settings, run, openTerminal };
+  // Waits until a window has shown the text this many times.
+  const see = async (window, text, times = 1) => {
+    try {
+      await waitFor(() => window.output.split(text).length > times, 30);
+    } catch {
+      const screens = windows.map(({ output }) => stripVTControlCharacters(output).trim());
+      throw new Error(`Never saw "${text}". The windows show:\n\n${screens.join('\n\n--------\n')}`);
+    }
+  };
+  return { home, settings, run, openTerminal, see };
 }
 
 test('a person talks to a program in the terminal, each in their own language', async (t) => {
-  const { home, settings, run, openTerminal } = await prepare(t);
+  const { home, settings, run, openTerminal, see } = await prepare(t);
   const terminal = openTerminal();
-  await waitFor(() => fs.existsSync(path.join(home, 'terminals')) && fs.readdirSync(path.join(home, 'terminals')).length);
+  const waiting = path.join(home, 'terminals'); // Without a terminal that waits, a real window would open.
+  await waitFor(() => fs.existsSync(waiting) && fs.readdirSync(waiting).length, 30);
   const window = run('--me', 'zh-Hant', '--terminal', 'en');
-  await waitFor(() => window.output.includes('Connected.'));
+  await see(window, 'Connected.');
 
   window.type(`node "${QUESTIONS}"`);
-  await waitFor(() => window.output.includes('< 你叫什麼名字？'), 30);
+  await see(window, '< 你叫什麼名字？');
   window.type('小明');
-  await waitFor(() => window.output.includes('歡迎，Ming。') && window.output.includes('2. 否'));
+  await see(window, '歡迎，Ming。');
+  await see(window, '2. 否');
 
   // The menu takes no text. Pressing Enter after it would have deleted everything.
   window.type('先不要');
-  await waitFor(() => window.output.includes('Not sent'));
+  await see(window, 'Not sent');
   window.type('2');
-  await waitFor(() => window.output.includes('沒有刪除任何檔案。'));
+  await see(window, '沒有刪除任何檔案。');
   assert.doesNotMatch(terminal.output, /Everything was deleted/);
+
+  // The terminal window itself still works as usual.
+  terminal.type(`node "${QUESTIONS}"`);
+  await see(window, '< 你叫什麼名字？', 2);
 
   const saved = JSON.parse(fs.readFileSync(settings, 'utf8'));
   assert.deepEqual([saved.me, saved.terminal, saved.service], ['zh-Hant', 'en', 'stand-in']);

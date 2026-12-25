@@ -60,10 +60,14 @@ test('a question that waits for input is reported, what is typed after it is not
   screen.takeNew(1100);
   assert.equal(screen.takeNew(2000), '');
 
+  await draw('\nYour name: '); // The same question again.
+  screen.takeNew(2100);
+  assert.equal(screen.takeNew(3000), 'Your name:');
+
   screen.willType('Good morning');
   await draw('\n> Good morning\nGood morning\nWe say: Good morning\n');
-  screen.takeNew(2100);
-  assert.equal(screen.takeNew(3000), 'Good morning\nWe say: Good morning'); // The answer, not the echo.
+  screen.takeNew(3100);
+  assert.equal(screen.takeNew(4000), 'Good morning\nWe say: Good morning'); // The answer, not the echo.
 });
 
 test('a typed message that comes back into view is not new', async () => {
