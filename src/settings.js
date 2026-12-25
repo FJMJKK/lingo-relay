@@ -9,7 +9,7 @@ export const terminals = path.join(home, 'terminals');
 export const file = path.join(home, 'settings.json');
 
 const defaults = {
-  me: 'zh-Hant', // The language you read.
+  me: undefined, // The language you read. Without it, lingo-relay asks.
   terminal: 'en', // The language the terminal gets.
   both: false, // Whether to show the original text above each translation.
   service: 'deepseek',

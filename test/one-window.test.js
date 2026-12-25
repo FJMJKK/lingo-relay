@@ -41,7 +41,7 @@ async function open(t) {
 
   const size = { cols: 90, rows: 13 };
   const screen = createScreen(size); // Plays the part of the real window.
-  const program = startInTerminal(process.execPath, [PROGRAM, 'one', '--me', 'zh-Hant', '--terminal', 'en'], { ...size, env });
+  const program = startInTerminal(process.execPath, [PROGRAM, 'one'], { ...size, env });
   const ended = new Promise((resolve) => program.onExit(resolve));
   program.onData((data) => screen.write(data));
   screen.terminal.onData((data) => program.write(data));
@@ -57,7 +57,9 @@ async function open(t) {
     const isThere = () => lines().some((_, index, all) => wanted.every((text, offset) => all[index + offset]?.endsWith(text)));
     await waitFor(isThere, 30).catch(() => { throw new Error(`Never saw:\n${wanted.join('\n')}\n\nThe window shows:\n${lines().join('\n')}`); });
   };
-  await waitFor(() => lines()[0], 30); // The shell is ready.
+  await see('9  繁體中文'); // Nobody has chosen a language yet.
+  program.write('9\r');
+  await waitFor(() => screen.terminal.buffer.active.type === 'alternate' && lines()[0], 30); // The shell is ready.
   return { home, screen, ended, lines, see, type: (keys) => program.write(keys) };
 }
 

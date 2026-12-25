@@ -36,7 +36,7 @@ async function prepare(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lingo-relay-'));
   const { service } = await startFakeService(t, answerPrompt);
   const settings = path.join(home, 'settings.json');
-  fs.writeFileSync(settings, JSON.stringify({ service: 'stand-in', services: { 'stand-in': service } }));
+  fs.writeFileSync(settings, JSON.stringify({ me: 'en', service: 'stand-in', services: { 'stand-in': service } }));
   const env = { ...process.env, LINGO_RELAY_HOME: home, DEEPSEEK_API_KEY: '' };
   if (process.platform !== 'win32') Object.assign(env, { SHELL: '/bin/sh', HOME: home }); // The shell saves its history in HOME.
 
@@ -57,8 +57,8 @@ async function prepare(t) {
     stops.push(() => { child.kill(); return window.ended; });
     return window;
   };
-  const openTerminal = () => {
-    const terminal = startInTerminal(process.execPath, [PROGRAM, 'here'], { cols: 100, rows: 30, env });
+  const openTerminal = (command = 'here') => {
+    const terminal = startInTerminal(process.execPath, [PROGRAM, command], { cols: 100, rows: 30, env });
     const window = { output: '', type: (text) => terminal.write(`${text}\r`) };
     windows.push(window);
     window.ended = new Promise((resolve) => terminal.onExit(resolve));
@@ -110,6 +110,24 @@ test('a person talks to a program in the terminal, each in their own language', 
   const review = run('review');
   assert.equal(await review.ended, 0);
   assert.match(review.output, /小明\n {3}Ming\n[\s\S]*No mistakes found\./);
+});
+
+test('you choose the language you read from a list, and it is remembered', async (t) => {
+  const { settings, openTerminal, see } = await prepare(t);
+  const first = openTerminal('language');
+  await see(first, '1  English  (now)');
+  await see(first, '7  한국어');
+  first.type('klingonese');
+  await see(first, 'Unknown language code "klingonese"');
+  first.type('7');
+  await see(first, 'lingo-relay now translates into Korean.');
+  assert.equal((await first.ended).exitCode, 0);
+  assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).me, 'ko');
+
+  const again = openTerminal('language');
+  await see(again, '7  한국어  (now)');
+  again.type(''); // Only Enter keeps it.
+  await see(again, 'lingo-relay now translates into Korean.');
 });
 
 test('wrong names and missing keys are explained before anything starts', async (t) => {

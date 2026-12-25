@@ -8,7 +8,7 @@ import { add, create, read } from './conversation.js';
 import { languageName } from './languages.js';
 import { join } from './link.js';
 import { letters } from './screen.js';
-import { conversations, file as settingsFile, terminals } from './settings.js';
+import { conversations, terminals } from './settings.js';
 import { openTerminalWindow } from './terminal.js';
 import { translate } from './translate.js';
 
@@ -103,7 +103,7 @@ export async function openWindow({ me, terminal, both, service }) {
   conversation = link.hello.conversation;
   print(`Connected. Start any program in the terminal window, or type its name here.
 You read ${languageName(me)}. The terminal gets ${languageName(terminal)}.
-Change this with --me and --terminal, or in ${settingsFile}
+To read another language, run: lingo-relay language
 On an empty line, the arrow keys, Enter and Esc go to the terminal. Ctrl+C leaves.
 `);
 

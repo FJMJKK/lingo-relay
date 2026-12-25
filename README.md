@@ -90,18 +90,19 @@ Run `lingo-relay one`, then start your program in the same window. Each translat
 ## Languages
 
 ```text
-lingo-relay --me zh-Hant --terminal en
+lingo-relay language
 ```
 
-`--me` is the language you read, and `--terminal` is the language the program gets. Both are remembered, so you only choose once. Until then, it uses Traditional Chinese and English. You can write in any language.
+This shows a list, and you choose the language you want to read: Korean, Japanese, Simplified Chinese, Spanish and so on. lingo-relay also asks the first time you start it. Your choice is remembered, for one window and for two.
+
+You can also choose when you start it. `--me` is the language you read, and `--terminal` is the language the program gets, which is English until you change it. Both are remembered. You can write in any language.
 
 | You | The program | Command |
 |---|---|---|
 | Traditional Chinese | English | `lingo-relay --me zh-Hant --terminal en` |
 | English | Spanish | `lingo-relay --me en --terminal es` |
 | Spanish | Simplified Chinese | `lingo-relay --me es --terminal zh-Hans` |
-
-Both options also work with `lingo-relay one`.
+| Korean | English | `lingo-relay one --me ko --terminal en` |
 
 **To learn a language,** run `lingo-relay one`, or `lingo-relay --both` for two windows. Both show the original text above each translation.
 
@@ -151,6 +152,7 @@ Any service that accepts OpenAI-style chat requests works. `keyEnv` is the name 
 |---|---|
 | `bin/lingo-relay.js` | Reads the command |
 | `src/window.js` | The lingo-relay window |
+| `src/choose.js` | Asks which language you read |
 | `src/one-window.js` | The single window of `lingo-relay one` |
 | `src/view.js`, `src/memory.js`, `src/typing.js` | What it shows, which translations it knows, and what you type in it |
 | `src/terminal.js` | The terminal window: runs your shell and types into it |
