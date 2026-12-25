@@ -25,8 +25,9 @@ async function send(url, request, seconds, attempt = 1) {
   return send(url, request, seconds, attempt + 1);
 }
 
-// The default time limit is generous because a local model can take a while to load.
-export async function ask(service, prompt, seconds = 120) {
+// The default time limit is generous: a local model can take a while to load, and an agent's
+// answer can be long.
+export async function ask(service, prompt, seconds = 300) {
   const key = keyFor(service);
   const response = await send(`${service.url.replace(/\/+$/, '')}/chat/completions`, {
     method: 'POST',
