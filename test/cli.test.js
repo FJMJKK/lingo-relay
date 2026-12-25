@@ -38,7 +38,7 @@ async function prepare(t) {
   const settings = path.join(home, 'settings.json');
   fs.writeFileSync(settings, JSON.stringify({ service: 'stand-in', services: { 'stand-in': service } }));
   const env = { ...process.env, LINGO_RELAY_HOME: home, DEEPSEEK_API_KEY: '' };
-  if (process.platform !== 'win32') env.SHELL = '/bin/sh';
+  if (process.platform !== 'win32') Object.assign(env, { SHELL: '/bin/sh', HOME: home }); // The shell saves its history in HOME.
 
   const stops = [];
   const windows = [];
